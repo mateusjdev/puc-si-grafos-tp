@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -11,7 +12,8 @@
       box-sizing: border-box;
     }
 
-    html, body {
+    html,
+    body {
       width: 100vw;
       height: 100vh;
       overflow: hidden;
@@ -106,7 +108,7 @@
       padding: 24px 32px;
       border-radius: 10px;
       border: 1px solid #E0E0E0;
-      box-shadow: 0 8px 30px rgba(0,0,0,0.12);
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
       text-align: center;
       display: flex;
       flex-direction: column;
@@ -126,7 +128,9 @@
     }
 
     @keyframes spin {
-      to { transform: rotate(360deg); }
+      to {
+        transform: rotate(360deg);
+      }
     }
 
     .hidden {
@@ -134,6 +138,7 @@
     }
   </style>
 </head>
+
 <body>
 
   <canvas id="map-canvas"></canvas>
@@ -157,7 +162,7 @@
   </div>
 
   <script>
-    (function() {
+    (function () {
       const canvas = document.getElementById('map-canvas');
       const ctx = canvas.getContext('2d');
       const overlay = document.getElementById('status-overlay');
@@ -293,9 +298,13 @@
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
 
-        ctx.beginPath();
+        const getRandomHexColor = () =>
+          '#' + Math.floor(Math.random() * 0x1000000).toString(16).padStart(6, '0');
+
         for (let i = 0; i < edgesData.length; i++) {
-          const line = edgesData[i];
+          ctx.beginPath();
+          const line = edgesData[i].coordinates;
+          const color = edgesData[i].color;
           if (line.length < 2) continue;
 
           const p0 = project(line[0][0], line[0][1]);
@@ -305,8 +314,9 @@
             const p = project(line[j][0], line[j][1]);
             ctx.lineTo(p.x, p.y);
           }
+          ctx.strokeStyle = color;
+          ctx.stroke();
         }
-        ctx.stroke();
 
         ctx.restore();
       }
@@ -446,4 +456,5 @@
     })();
   </script>
 </body>
+
 </html>
