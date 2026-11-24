@@ -27,7 +27,7 @@ ENV/
 # Data & Output Files (temp / generated)
 edges.json
 edges-*.json
-export.geojson
+*.geojson
 *.tmp
 
 # Operating System & IDEs
