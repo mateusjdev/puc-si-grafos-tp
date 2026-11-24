@@ -4,7 +4,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>PoC - Visualizador de Linhas OpenStreetMap</title>
+  <title>PoC - Visualizador Interativo com Leaflet.js</title>
+
+  <!-- Leaflet CSS via CDN -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+
   <style>
     * {
       margin: 0;
@@ -16,58 +21,102 @@
     body {
       width: 100vw;
       height: 100vh;
+      margin: 0;
+      padding: 0;
       overflow: hidden;
-      background-color: #FFFFFF;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      user-select: none;
+      background-color: #f7fafc;
     }
 
-    #map-canvas {
+    /* Container de 100% da viewport */
+    #map {
       width: 100vw;
       height: 100vh;
-      display: block;
-      background-color: #FFFFFF;
-      cursor: grab;
+      position: absolute;
+      top: 0;
+      left: 0;
+      z-index: 1;
     }
 
-    #map-canvas:active {
-      cursor: grabbing;
-    }
-
-    /* Painel HUD flutuante */
+    /* Painel HUD Flutuante */
     .hud-panel {
       position: absolute;
       top: 16px;
-      left: 16px;
-      background: rgba(255, 255, 255, 0.92);
-      border: 1px solid #E0E0E0;
-      border-radius: 8px;
-      padding: 12px 16px;
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+      right: 16px;
+      background: rgba(255, 255, 255, 0.94);
+      border: 1px solid #E2E8F0;
+      border-radius: 10px;
+      padding: 14px 18px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.12);
       font-size: 13px;
-      color: #222222;
+      color: #2D3748;
       display: flex;
       flex-direction: column;
-      gap: 6px;
-      backdrop-filter: blur(6px);
+      gap: 8px;
+      backdrop-filter: blur(8px);
+      z-index: 1000;
+      max-width: 320px;
       pointer-events: auto;
     }
 
     .hud-title {
       font-weight: 700;
       font-size: 14px;
-      color: #111111;
+      color: #1A202C;
       display: flex;
       align-items: center;
       gap: 8px;
+      border-bottom: 1px solid #EDF2F7;
+      padding-bottom: 6px;
+    }
+
+    .hud-title .badge {
+      font-size: 10px;
+      font-weight: 600;
+      background: #2B6CB0;
+      color: white;
+      padding: 2px 6px;
+      border-radius: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
     }
 
     .hud-stat {
-      color: #555555;
+      color: #4A5568;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
     }
 
     .hud-stat strong {
-      color: #111111;
+      color: #1A202C;
+      font-weight: 600;
+    }
+
+    .hud-legend {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 2px;
+      font-size: 12px;
+      color: #4A5568;
+    }
+
+    .legend-color {
+      width: 22px;
+      height: 5px;
+      background-color: #2B6CB0;
+      border-radius: 3px;
+      box-shadow: 0 0 2px rgba(43, 108, 176, 0.6);
+    }
+
+    .legend-point {
+      width: 8px;
+      height: 8px;
+      background-color: #E53E3E;
+      border-radius: 50%;
+      display: inline-block;
     }
 
     .hud-controls {
@@ -78,24 +127,40 @@
     }
 
     .btn {
-      background: #FFFFFF;
-      border: 1px solid #CCCCCC;
-      border-radius: 4px;
-      padding: 5px 10px;
+      flex: 1;
+      background: #2B6CB0;
+      border: 1px solid #2B6CB0;
+      border-radius: 6px;
+      padding: 6px 12px;
       font-size: 12px;
-      font-weight: 500;
-      color: #222222;
+      font-weight: 600;
+      color: #FFFFFF;
       cursor: pointer;
-      transition: all 0.15s ease;
+      transition: all 0.2s ease;
+      text-align: center;
     }
 
     .btn:hover {
-      background: #F4F4F4;
-      border-color: #999999;
+      background: #2C5282;
+      border-color: #2C5282;
     }
 
     .btn:active {
-      background: #EAEAEA;
+      transform: scale(0.98);
+    }
+
+    .toggle-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: #4A5568;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .toggle-group input[type="checkbox"] {
+      cursor: pointer;
     }
 
     /* Overlay de Carregamento e Mensagens */
@@ -106,23 +171,23 @@
       transform: translate(-50%, -50%);
       background: white;
       padding: 24px 32px;
-      border-radius: 10px;
-      border: 1px solid #E0E0E0;
-      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
+      border-radius: 12px;
+      border: 1px solid #E2E8F0;
+      box-shadow: 0 10px 35px rgba(0, 0, 0, 0.15);
       text-align: center;
       display: flex;
       flex-direction: column;
       align-items: center;
       gap: 12px;
-      max-width: 480px;
-      z-index: 10;
+      max-width: 440px;
+      z-index: 2000;
     }
 
     .spinner {
-      width: 28px;
-      height: 28px;
-      border: 3px solid #E0E0E0;
-      border-top-color: #111111;
+      width: 32px;
+      height: 32px;
+      border: 3px solid #E2E8F0;
+      border-top-color: #2B6CB0;
       border-radius: 50%;
       animation: spin 0.8s linear infinite;
     }
@@ -136,323 +201,341 @@
     .hidden {
       display: none !important;
     }
+
+    /* Estilização dos Popups do Leaflet */
+    .leaflet-popup-content-wrapper {
+      border-radius: 8px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+      padding: 2px;
+    }
+
+    .popup-container {
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: #2D3748;
+      min-width: 200px;
+      max-width: 280px;
+    }
+
+    .popup-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: #1A365D;
+      margin-bottom: 6px;
+      border-bottom: 2px solid #3182CE;
+      padding-bottom: 3px;
+    }
+
+    .popup-item {
+      margin-bottom: 3px;
+      word-break: break-word;
+    }
+
+    .popup-item code {
+      background-color: #EDF2F7;
+      color: #2B6CB0;
+      padding: 1px 4px;
+      border-radius: 3px;
+      font-size: 11.5px;
+      font-family: monospace;
+    }
+
+    .popup-divider {
+      margin: 6px 0;
+      border: 0;
+      border-top: 1px solid #E2E8F0;
+    }
   </style>
 </head>
 
 <body>
 
-  <canvas id="map-canvas"></canvas>
+  <!-- Container principal do mapa Leaflet -->
+  <div id="map"></div>
 
+  <!-- Overlay de Status e Carregamento -->
   <div id="status-overlay">
     <div id="overlay-spinner" class="spinner"></div>
-    <div id="overlay-msg" style="font-size: 15px; color: #333;">Carregando vias de <code>edges.json</code>...</div>
+    <div id="overlay-msg" style="font-size: 14px; color: #2D3748;">
+      Carregando arquivo <code>export.geojson</code>...
+    </div>
   </div>
 
+  <!-- HUD Informativo -->
   <div class="hud-panel">
     <div class="hud-title">
-      <span>PoC Malha Viária (OSM)</span>
+      <span>Malha Viária OSM</span>
+      <span class="badge">Leaflet.js</span>
     </div>
-    <div class="hud-stat" id="stat-edges">Arestas: <strong>Carregando...</strong></div>
-    <div class="hud-stat" id="stat-zoom">Zoom: <strong>100%</strong></div>
+
+    <div class="hud-stat" id="stat-ways">
+      <span>Vias (Linhas):</span>
+      <strong id="val-ways">Carregando...</strong>
+    </div>
+
+    <div class="hud-stat" id="stat-points">
+      <span>Nós / Coordenadas:</span>
+      <strong id="val-points">-</strong>
+    </div>
+
+    <div class="hud-stat" id="stat-zoom">
+      <span>Nível de Zoom:</span>
+      <strong id="val-zoom">-</strong>
+    </div>
+
+    <div class="hud-legend">
+      <div class="legend-color"></div>
+      <span>Vias (#2B6CB0, e: 3px, op: 0.75)</span>
+    </div>
+
+    <label class="toggle-group" id="lbl-toggle-points">
+      <input type="checkbox" id="chk-points">
+      <span>Exibir nós/semáforos (<span class="legend-point"></span>)</span>
+    </label>
+
     <div class="hud-controls">
-      <button class="btn" id="btn-reset">Centralizar Vista</button>
-      <button class="btn" id="btn-zoom-in">+</button>
-      <button class="btn" id="btn-zoom-out">-</button>
+      <button class="btn" id="btn-fit">Centralizar Vias</button>
     </div>
   </div>
+
+  <!-- Leaflet JS via CDN -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 
   <script>
     (function () {
-      const canvas = document.getElementById('map-canvas');
-      const ctx = canvas.getContext('2d');
+      // Elementos do DOM
       const overlay = document.getElementById('status-overlay');
       const overlayMsg = document.getElementById('overlay-msg');
       const overlaySpinner = document.getElementById('overlay-spinner');
-      const statEdges = document.getElementById('stat-edges');
-      const statZoom = document.getElementById('stat-zoom');
-      const btnReset = document.getElementById('btn-reset');
-      const btnZoomIn = document.getElementById('btn-zoom-in');
-      const btnZoomOut = document.getElementById('btn-zoom-out');
+      const valWays = document.getElementById('val-ways');
+      const valPoints = document.getElementById('val-points');
+      const valZoom = document.getElementById('val-zoom');
+      const btnFit = document.getElementById('btn-fit');
+      const chkPoints = document.getElementById('chk-points');
 
-      // Dados de arestas e bounding box
-      let edgesData = [];
-      let bbox = { minLon: 0, minLat: 0, maxLon: 0, maxLat: 0 };
-      let cosLatMean = 1.0;
+      // 1. Inicialização do Mapa Leaflet
+      // Usamos preferCanvas: true para máxima performance de renderização vetorial de milhares de vias
+      const map = L.map('map', {
+        preferCanvas: true,
+        zoomControl: true
+      }).setView([-19.92, -43.94], 14);
 
-      // Transformação de visualização (Pan & Zoom)
-      // Representa o offset (em pixels) e escala de exibição
-      let transform = {
-        x: 0,
-        y: 0,
-        scale: 1.0
+      // Reposiciona o controle de zoom para a esquerda superior (padrão) ou personalizado
+      map.zoomControl.setPosition('topleft');
+
+      // 2. Camada base de tiles do OpenStreetMap
+      const osmTiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors'
+      }).addTo(map);
+
+      // Atualiza o HUD de zoom
+      function updateZoomIndicator() {
+        valZoom.textContent = map.getZoom();
+      }
+      map.on('zoomend', updateZoomIndicator);
+      updateZoomIndicator();
+
+      // Camadas GeoJSON
+      let geoJsonWaysLayer = null;
+      let geoJsonPointsLayer = null;
+      let cachedBounds = null;
+
+      // Função de escape para prevenir injeção XSS em popups
+      function escapeHtml(text) {
+        if (text === null || text === undefined) return '';
+        return String(text)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      // Estilo das vias/arestas (Requisito: cor #2B6CB0, espessura 3, opacidade 0.75)
+      const roadDefaultStyle = {
+        color: '#2B6CB0',
+        weight: 3,
+        opacity: 0.75,
+        lineCap: 'round',
+        lineJoin: 'round'
       };
 
-      // Escala e centro base para centralizar perfeitamente no canvas
-      let defaultTransform = { x: 0, y: 0, scale: 1.0 };
+      // Estilo de destaque no hover
+      const roadHoverStyle = {
+        color: '#DD6B20',
+        weight: 5,
+        opacity: 1.0
+      };
 
-      // Estado do mouse para Pan
-      let isDragging = false;
-      let startMouse = { x: 0, y: 0 };
-      let startTransform = { x: 0, y: 0 };
+      // Criação de popup para uma feição
+      function createFeaturePopup(feature) {
+        const props = feature.properties || {};
+        const id = feature.id || props['@id'] || 'Sem ID';
+        const name = props.name || 'Sem nome cadastrado';
+        const highway = props.highway || 'Não informado';
 
-      // Ajuste de DPI do canvas
-      function resizeCanvas() {
-        const dpr = window.devicePixelRatio || 1;
-        const width = window.innerWidth;
-        const height = window.innerHeight;
+        let html = `
+          <div class="popup-container">
+            <div class="popup-title">${escapeHtml(name)}</div>
+            <div class="popup-item"><strong>Tipo (Highway):</strong> <code>${escapeHtml(highway)}</code></div>
+            <div class="popup-item"><strong>ID OSM:</strong> <code>${escapeHtml(id)}</code></div>
+        `;
 
-        canvas.width = Math.floor(width * dpr);
-        canvas.height = Math.floor(height * dpr);
-        canvas.style.width = width + 'px';
-        canvas.style.height = height + 'px';
+        const details = [];
+        if (props.oneway) details.push(`<strong>Sentido Único:</strong> ${escapeHtml(props.oneway === 'yes' ? 'Sim' : props.oneway)}`);
+        if (props.maxspeed) details.push(`<strong>Vel. Máxima:</strong> ${escapeHtml(props.maxspeed)} km/h`);
+        if (props.lanes) details.push(`<strong>Faixas:</strong> ${escapeHtml(props.lanes)}`);
+        if (props.surface) details.push(`<strong>Pavimento:</strong> ${escapeHtml(props.surface)}`);
+        if (props.lit) details.push(`<strong>Iluminação:</strong> ${escapeHtml(props.lit === 'yes' ? 'Sim' : props.lit)}`);
+        if (props.bridge && props.bridge === 'yes') details.push(`<strong>Ponte:</strong> Sim`);
+        if (props.tunnel && props.tunnel === 'yes') details.push(`<strong>Túnel:</strong> Sim`);
 
-        render();
-      }
-
-      window.addEventListener('resize', () => {
-        resizeCanvas();
-        if (edgesData.length > 0) {
-          fitToBounds();
-          render();
-        }
-      });
-
-      // Conversão de coordenadas geográficas [lon, lat] para coordenadas de mundo planas (metros proporcionais)
-      // x = (lon - minLon) * cos(lat_media)
-      // y = -(lat - minLat)  <-- invertendo eixo Y (Norte para cima)
-      function project(lon, lat) {
-        return {
-          x: (lon - bbox.minLon) * cosLatMean,
-          y: -(lat - bbox.minLat)
-        };
-      }
-
-      // Calcula a escala e o pan iniciais para caber na tela com margem
-      function fitToBounds() {
-        if (!edgesData || edgesData.length === 0) return;
-
-        const pMin = project(bbox.minLon, bbox.minLat);
-        const pMax = project(bbox.maxLon, bbox.maxLat);
-
-        const worldWidth = Math.abs(pMax.x - pMin.x);
-        const worldHeight = Math.abs(pMin.y - pMax.y);
-
-        if (worldWidth === 0 || worldHeight === 0) return;
-
-        const screenW = window.innerWidth;
-        const screenH = window.innerHeight;
-        const padding = 40; // Margem em pixels nas bordas
-
-        const availW = Math.max(100, screenW - padding * 2);
-        const availH = Math.max(100, screenH - padding * 2);
-
-        // Manter aspecto exato (evita distorção)
-        const scale = Math.min(availW / worldWidth, availH / worldHeight);
-
-        // Centro do mundo projetado
-        const worldCenterX = (pMin.x + pMax.x) / 2;
-        const worldCenterY = (pMin.y + pMax.y) / 2;
-
-        // Posição para centralizar na tela
-        const screenCenterX = screenW / 2;
-        const screenCenterY = screenH / 2;
-
-        transform.scale = scale;
-        transform.x = screenCenterX - worldCenterX * scale;
-        transform.y = screenCenterY - worldCenterY * scale;
-
-        defaultTransform = { ...transform };
-        updateHud();
-      }
-
-      function updateHud() {
-        const zoomPercent = Math.round((transform.scale / (defaultTransform.scale || 1)) * 100);
-        statZoom.innerHTML = `Zoom: <strong>${zoomPercent}%</strong>`;
-      }
-
-      // Função principal de desenho
-      function render() {
-        const dpr = window.devicePixelRatio || 1;
-        ctx.save();
-
-        // Limpa com fundo branco puro
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-        // Ajuste de DPI
-        ctx.scale(dpr, dpr);
-
-        if (edgesData.length === 0) {
-          ctx.restore();
-          return;
+        if (details.length > 0) {
+          html += `<hr class="popup-divider">`;
+          details.forEach(item => {
+            html += `<div class="popup-item">${item}</div>`;
+          });
         }
 
-        // Aplica transformações de Pan e Zoom
-        ctx.translate(transform.x, transform.y);
-        ctx.scale(transform.scale, transform.scale);
-
-        // Configuração de estilo das arestas: linhas finas e nítidas
-        ctx.strokeStyle = '#111111';
-        // Ajusta a espessura para permanecer nítida de 1px na tela independentemente do zoom
-        ctx.lineWidth = 1 / transform.scale;
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-
-        const getRandomHexColor = () =>
-          '#' + Math.floor(Math.random() * 0x1000000).toString(16).padStart(6, '0');
-
-        for (let i = 0; i < edgesData.length; i++) {
-          ctx.beginPath();
-          const line = edgesData[i].coordinates;
-          const color = edgesData[i].color;
-          if (line.length < 2) continue;
-
-          const p0 = project(line[0][0], line[0][1]);
-          ctx.moveTo(p0.x, p0.y);
-
-          for (let j = 1; j < line.length; j++) {
-            const p = project(line[j][0], line[j][1]);
-            ctx.lineTo(p.x, p.y);
-          }
-          ctx.strokeStyle = color;
-          ctx.stroke();
-        }
-
-        ctx.restore();
+        html += `</div>`;
+        return html;
       }
 
-      // Eventos de Pan (arrastar com mouse)
-      canvas.addEventListener('mousedown', (e) => {
-        if (e.button !== 0) return; // Apenas botão esquerdo
-        isDragging = true;
-        startMouse = { x: e.clientX, y: e.clientY };
-        startTransform = { x: transform.x, y: transform.y };
-      });
-
-      window.addEventListener('mousemove', (e) => {
-        if (!isDragging) return;
-        const dx = e.clientX - startMouse.x;
-        const dy = e.clientY - startMouse.y;
-        transform.x = startTransform.x + dx;
-        transform.y = startTransform.y + dy;
-        render();
-      });
-
-      window.addEventListener('mouseup', () => {
-        isDragging = false;
-      });
-
-      // Evento de Zoom com scroll do mouse centrado na posição do cursor
-      canvas.addEventListener('wheel', (e) => {
-        e.preventDefault();
-
-        const zoomFactor = e.deltaY < 0 ? 1.2 : 0.8333;
-        const mouseX = e.clientX;
-        const mouseY = e.clientY;
-
-        // Ponto no mundo antes do zoom
-        const worldX = (mouseX - transform.x) / transform.scale;
-        const worldY = (mouseY - transform.y) / transform.scale;
-
-        // Atualiza escala
-        transform.scale *= zoomFactor;
-
-        // Reposiciona o pan para que o ponto sob o mouse permaneça no mesmo local na tela
-        transform.x = mouseX - worldX * transform.scale;
-        transform.y = mouseY - worldY * transform.scale;
-
-        updateHud();
-        render();
-      }, { passive: false });
-
-      // Botões do HUD
-      btnReset.addEventListener('click', () => {
-        transform = { ...defaultTransform };
-        updateHud();
-        render();
-      });
-
-      btnZoomIn.addEventListener('click', () => {
-        const center = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
-        const worldX = (center.x - transform.x) / transform.scale;
-        const worldY = (center.y - transform.y) / transform.scale;
-        transform.scale *= 1.3;
-        transform.x = center.x - worldX * transform.scale;
-        transform.y = center.y - worldY * transform.scale;
-        updateHud();
-        render();
-      });
-
-      btnZoomOut.addEventListener('click', () => {
-        const center = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
-        const worldX = (center.x - transform.x) / transform.scale;
-        const worldY = (center.y - transform.y) / transform.scale;
-        transform.scale *= 0.77;
-        transform.x = center.x - worldX * transform.scale;
-        transform.y = center.y - worldY * transform.scale;
-        updateHud();
-        render();
-      });
-
-      // Carregamento dos dados
-      async function loadData() {
+      // 3. Carregamento e renderização do arquivo export.geojson
+      async function loadGeoJson() {
         try {
-          const res = await fetch('./edges.json');
-          if (!res.ok) {
-            throw new Error(`HTTP ${res.status}: Arquivo edges.json não encontrado.`);
-          }
-          const data = await res.json();
-
-          if (!data.edges || data.edges.length === 0) {
-            throw new Error("Nenhuma aresta (LineString) encontrada no arquivo.");
+          const response = await fetch('./export.geojson');
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}: Arquivo export.geojson não encontrado.`);
           }
 
-          edgesData = data.edges;
+          overlayMsg.textContent = 'Processando geometrias GeoJSON...';
+          const geojsonData = await response.json();
 
-          // Se a bbox veio no JSON usamos ela, senão calculamos
-          if (data.bbox && data.bbox.minLon !== undefined) {
-            bbox = data.bbox;
-          } else {
-            // Calcula bounding box manualmente
-            let minLon = Infinity, minLat = Infinity, maxLon = -Infinity, maxLat = -Infinity;
-            for (const edge of edgesData) {
-              for (const [lon, lat] of edge) {
-                if (lon < minLon) minLon = lon;
-                if (lat < minLat) minLat = lat;
-                if (lon > maxLon) maxLon = lon;
-                if (lat > maxLat) maxLat = lat;
-              }
+          if (!geojsonData || !geojsonData.features || geojsonData.features.length === 0) {
+            throw new Error('O arquivo GeoJSON não contém feições válidas.');
+          }
+
+          let wayCount = 0;
+          let pointCount = 0;
+
+          // Separa feições lineares/polígonos (vias) e pontos para renderização otimizada
+          const wayFeatures = [];
+          const pointFeatures = [];
+
+          for (let i = 0; i < geojsonData.features.length; i++) {
+            const f = geojsonData.features[i];
+            const gtype = f.geometry ? f.geometry.type : null;
+            if (gtype === 'LineString' || gtype === 'MultiLineString' || gtype === 'Polygon' || gtype === 'MultiPolygon') {
+              wayFeatures.push(f);
+              wayCount++;
+            } else if (gtype === 'Point' || gtype === 'MultiPoint') {
+              pointFeatures.push(f);
+              pointCount++;
             }
-            bbox = { minLon, minLat, maxLon, maxLat };
           }
 
-          // Correção de projeção: cos da latitude média (em radianos)
-          const meanLat = (bbox.minLat + bbox.maxLat) / 2;
-          cosLatMean = Math.cos(meanLat * Math.PI / 180);
+          // Renderiza as vias com L.geoJSON
+          geoJsonWaysLayer = L.geoJSON(wayFeatures, {
+            style: function () {
+              return roadDefaultStyle;
+            },
+            onEachFeature: function (feature, layer) {
+              layer.bindPopup(createFeaturePopup(feature));
 
-          statEdges.innerHTML = `Arestas: <strong>${edgesData.length.toLocaleString('pt-BR')}</strong>`;
+              // Destaque visual interativo no hover
+              layer.on({
+                mouseover: function (e) {
+                  const target = e.target;
+                  if (target.setStyle) {
+                    target.setStyle(roadHoverStyle);
+                    if (!L.Browser.ie && !L.Browser.opera && !L.Browser.edge) {
+                      target.bringToFront();
+                    }
+                  }
+                },
+                mouseout: function (e) {
+                  if (geoJsonWaysLayer && geoJsonWaysLayer.resetStyle) {
+                    geoJsonWaysLayer.resetStyle(e.target);
+                  }
+                }
+              });
+            }
+          }).addTo(map);
+
+          // Renderiza os pontos (nós/semáforos) como CircleMarkers leves se o usuário desejar
+          if (pointFeatures.length > 0) {
+            geoJsonPointsLayer = L.geoJSON(pointFeatures, {
+              pointToLayer: function (feature, latlng) {
+                return L.circleMarker(latlng, {
+                  radius: 3.5,
+                  color: '#C53030',
+                  fillColor: '#FEB2B2',
+                  weight: 1,
+                  opacity: 0.85,
+                  fillOpacity: 0.75
+                });
+              },
+              onEachFeature: function (feature, layer) {
+                layer.bindPopup(createFeaturePopup(feature));
+              }
+            });
+
+            // Controle de visibilidade dos nós/pontos
+            chkPoints.addEventListener('change', function () {
+              if (this.checked) {
+                geoJsonPointsLayer.addTo(map);
+              } else {
+                map.removeLayer(geoJsonPointsLayer);
+              }
+            });
+          }
+
+          // 4. Ajustar automaticamente o zoom e o enquadramento (fitBounds)
+          cachedBounds = geoJsonWaysLayer.getBounds();
+          if (cachedBounds && cachedBounds.isValid()) {
+            map.fitBounds(cachedBounds, {
+              padding: [30, 30],
+              maxZoom: 17
+            });
+          }
+
+          // Atualiza o painel HUD
+          valWays.textContent = wayCount.toLocaleString('pt-BR');
+          valPoints.textContent = pointCount.toLocaleString('pt-BR');
+          updateZoomIndicator();
+
+          // Oculta overlay de carregamento
           overlay.classList.add('hidden');
-
-          resizeCanvas();
-          fitToBounds();
-          render();
 
         } catch (err) {
           overlaySpinner.classList.add('hidden');
           overlayMsg.innerHTML = `
-            <strong style="color: #c00;">Atenção:</strong><br>
-            ${err.message}<br><br>
-            <span style="font-size: 13px; color: #555;">
-              Certifique-se de que o arquivo <code>export.geojson</code> existe na raiz<br>
-              e execute <code>python process.py</code> ou inicie com <code>python server.py</code>.
-            </span>
+            <strong style="color: #E53E3E; font-size: 15px;">Falha no Carregamento</strong><br>
+            <p style="margin-top: 6px; font-size: 13px; color: #4A5568;">${escapeHtml(err.message)}</p>
+            <div style="margin-top: 12px; font-size: 12px; color: #718096; text-align: left; background: #F7FAFC; padding: 8px 12px; border-radius: 6px; border: 1px solid #EDF2F7;">
+              <strong>Verifique:</strong><br>
+              1. O arquivo <code>export.geojson</code> está presente na pasta raiz.<br>
+              2. O servidor Python está em execução: <code>python server.py</code>.
+            </div>
           `;
         }
       }
 
-      // Inicia
-      resizeCanvas();
-      loadData();
+      // Botão de Centralizar Vias (Fit Bounds)
+      btnFit.addEventListener('click', () => {
+        if (cachedBounds && cachedBounds.isValid()) {
+          map.fitBounds(cachedBounds, {
+            padding: [30, 30],
+            maxZoom: 17
+          });
+        }
+      });
+
+      // Inicia o carregamento
+      loadGeoJson();
     })();
   </script>
 </body>

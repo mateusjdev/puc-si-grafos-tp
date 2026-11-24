@@ -1,6 +1,6 @@
-# Prova de Conceito (PoC): Visualizador de Malha Viária OSM
+# Visualizador Interativo de Malha Viária OSM (Leaflet.js)
 
-Esta PoC lê um arquivo GeoJSON do OpenStreetMap (ex: exportado do Overpass Turbo), extrai apenas as vias (`LineString` e `MultiLineString`), descarta pontos e polígonos, e renderiza as arestas em um `<canvas>` HTML5 de tela cheia com fundo branco puro (`#FFFFFF`).
+Interface visual interativa desenvolvida com **Leaflet.js** e **OpenStreetMap (OSM)** para renderização e inspeção de grafos de vias a partir de arquivos `export.geojson`.
 
 ---
 
@@ -8,59 +8,60 @@ Esta PoC lê um arquivo GeoJSON do OpenStreetMap (ex: exportado do Overpass Turb
 
 ```text
 .
-├── export.geojson          # Seu arquivo GeoJSON (coloque aqui na raiz)
-├── sample_export.geojson   # Amostra de teste caso export.geojson não exista
-├── process.py              # Script extrator de LineStrings -> edges.json
-├── server.py               # Servidor HTTP local integrado (Python Standard Library)
-├── index.html              # Interface web com Canvas (Pan, Zoom, Projeção BBox)
-└── README.md               # Instruções de uso
+├── export.geojson          # Arquivo GeoJSON exportado do OpenStreetMap (ex: Overpass Turbo)
+├── index.html              # Interface web com Leaflet.js, popup interativo e painel HUD
+├── server.py               # Servidor HTTP local (Python standard library) com suporte a CORS e GeoJSON
+├── process.py              # Utilitário opcional para extração/filtragem de arestas
+└── README.md               # Instruções de execução e documentação
 ```
 
 ---
 
 ## 🚀 Como Executar
 
-### Pré-requisito
-- Ter o **Python 3** instalado (nenhuma dependência externa necessária).
+### Pré-requisitos
+- **Python 3.x** instalado.
+- Conexão com a internet para carregar os tiles do OpenStreetMap e a biblioteca Leaflet via CDN.
 
-### Opção 1: Inicialização em 1 Passo (Recomendado)
-Coloque o seu arquivo `export.geojson` na pasta raiz e execute:
+### Passo 1: Iniciar o Servidor Local
+Na raiz do projeto, execute o comando:
 
 ```bash
 python server.py
 ```
 
-O script irá:
-1. Detectar o `export.geojson` (ou `sample_export.geojson` se não houver).
-2. Processar e gerar o arquivo otimizado `edges.json`.
-3. Iniciar um servidor HTTP local em `http://localhost:8000`.
+O terminal exibirá a URL do servidor (por padrão `http://localhost:8000`).
 
-Abra o seu navegador em [http://localhost:8000](http://localhost:8000).
-
----
-
-### Opção 2: Processamento Manual e Qualquer Servidor Estático
-Se preferir gerar o arquivo `edges.json` separadamente:
-
-```bash
-# 1. Processa o export.geojson e gera o edges.json
-python process.py
-
-# 2. Inicia qualquer servidor estático
-python -m http.server 8000
-```
-
-Abra o navegador em [http://localhost:8000](http://localhost:8000).
+### Passo 2: Acessar a Aplicação
+Abra seu navegador em:
+👉 **[http://localhost:8000](http://localhost:8000)**
 
 ---
 
-## 🔍 Funcionalidades Implementadas
+## ✨ Recursos Implementados
 
-- **Filtro Estrito de Geometrias:** Captura somente `LineString` e `MultiLineString`. Geometrias do tipo `Point`, `MultiPoint`, `Polygon` e `MultiPolygon` são descartadas.
-- **Fundo Branco Puro:** `<canvas>` com `100vw` x `100vh` e `#FFFFFF`.
-- **Projeção e Escala Automática:** Bounding Box calculada com correção longitudinal baseada no cosseno da latitude média (`cos(lat)`), preservando o aspect ratio real e invertendo o eixo Y.
-- **Interatividade (Pan & Zoom):**
-  - **Pan:** Clique com o botão esquerdo e arraste pelo mapa.
-  - **Zoom:** Roda do scroll do mouse (zoom centrado onde o cursor está apontando) ou botões `+` e `-` no painel.
-  - **Centralizar Vista:** Botão para resetar a visualização para a bounding box original.
-- **Renderização Nítida:** Tratamento para displays High-DPI / Retina (`devicePixelRatio`), com linhas de 1px nítidas (`#111111`).
+1. **Camada Base de Tiles:**
+   - Mapa dinâmico global do **OpenStreetMap** (`https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png`).
+   - Container `#map` ocupando `100vw` x `100vh` em tela cheia.
+
+2. **Renderização com Leaflet `L.geoJSON()`:**
+   - Leitura nativa e assíncrona do arquivo `export.geojson`.
+   - Renderização otimizada com backend Canvas (`preferCanvas: true`), garantindo alta fluidez mesmo com milhares de segmentos de vias.
+
+3. **Enquadramento e Bounding Box Automáticos (`map.fitBounds`):**
+   - Ao carregar os dados, o mapa calcula a bounding box de todas as vias e ajusta automaticamente o nível de zoom e centro.
+   - Botão **"Centralizar Vias"** no painel flutuante para redefinir o enquadramento a qualquer momento.
+
+4. **Estilização Clara das Vias:**
+   - Arestas estilizadas com cor `#2B6CB0` (azul nítido), espessura de `3px`, opacidade `0.75` e junções arredondadas.
+   - Efeito visual de destaque (hover) em cor contrastante (`#DD6B20` e espessura `5px`) ao passar o mouse.
+
+5. **Popups Informativos Interativos:**
+   - Ao clicar sobre qualquer via, um popup exibe suas propriedades OSM:
+     - Nome da via (`name`);
+     - Categoria viária (`highway`);
+     - Identificador OSM (`id` / `@id`);
+     - Atributos adicionais quando disponíveis (`oneway`, `maxspeed`, `lanes`, `surface`, `lit`, etc.).
+
+6. **Camada Opcional de Nós/Semáforos:**
+   - Controle tipo checkbox para alternar a exibição dos nós pontuais (`Point`), renderizados como marcadores circulares sutis.
