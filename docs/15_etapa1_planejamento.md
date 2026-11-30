@@ -200,7 +200,111 @@ Essa heurística custa $O(n^2)$, mas pode gerar rotas piores que a ótima.
 2. Roteirizar cada grupo como um TSP.
 
 ### 3.4 Modelagem UML — Motor de Algoritmos
-<!-- Insira o Diagrama de Classes UML com as classes e interfaces: DijkstraSolver, BellmanFordSolver, BfsDfsConectividade e VrpTspOptimizer. -->
+
+O motor de algoritmos adota o padrão **Strategy**: a interface `Algoritmo` define o contrato `executar(g, s)`, e cada estratégia o implementa. O `MotorDeAlgoritmos` agrega as estratégias disponíveis e as seleciona por nome, além de montar a **matriz de distâncias** entre POIs (reutilizada pela seção 3.3).
+
+- **Caminho mínimo (seção 3.1):** `Dijkstra` e `BellmanFord`.
+- **Conectividade (seção 3.2):** `BFS` e `DFS`.
+- **Múltiplos POIs (seção 3.3):** `VizinhoMaisProximo` (TSP) e `RoteadorVRP` (VRP/CVRP), sendo que o `VizinhoMaisProximo` depende do `Dijkstra` para obter a matriz de distâncias.
+
+Cada execução devolve um `Resultado` (classe abstrata) especializado conforme o algoritmo: `ResultadoCaminhoMinimo`, `ResultadoConectividade` ou `ResultadoRota`. As entidades `Grafo`, `Vertice`, `Aresta` e `POI` são as estruturas da Tarefa 2, sobre as quais os algoritmos operam.
+
+```mermaid
+classDiagram
+    direction TB
+
+    class MotorDeAlgoritmos {
+        -Map~String, Algoritmo~ algoritmos
+        +executar(nome, g, s) Resultado
+        +matrizDistancias(g, pois) double[][]
+    }
+
+    class Algoritmo {
+        <<interface>>
+        +executar(g: Grafo, s: Vertice) Resultado
+    }
+
+    class Dijkstra
+    class BellmanFord
+    class BFS
+    class DFS
+    class VizinhoMaisProximo
+    class RoteadorVRP {
+        -int numVeiculos
+        -int capacidade
+    }
+
+    class Grafo {
+        -List~Vertice~ vertices
+        -Map~Vertice, List~Aresta~~ adjacencia
+        -bool direcionado
+        +adicionarVertice(v)
+        +adicionarAresta(a)
+        +vizinhos(v) List~Aresta~
+        +reverso() Grafo
+    }
+
+    class Vertice {
+        -int id
+        -String nome
+    }
+
+    class Aresta {
+        -Vertice origem
+        -Vertice destino
+        -double peso
+    }
+
+    class POI {
+        -double latitude
+        -double longitude
+        -int demanda
+    }
+
+    class Resultado {
+        <<abstract>>
+    }
+
+    class ResultadoCaminhoMinimo {
+        -Map~Vertice, double~ dist
+        -Map~Vertice, Vertice~ pred
+        -bool cicloNegativo
+        +caminhoAte(v) List~Vertice~
+    }
+
+    class ResultadoConectividade {
+        -Map~Vertice, bool~ visitado
+        -int numComponentes
+        +ehConexo() bool
+    }
+
+    class ResultadoRota {
+        -List~List~POI~~ rotas
+        -double custoTotal
+    }
+
+    MotorDeAlgoritmos o-- Algoritmo : algoritmos
+
+    Algoritmo <|.. Dijkstra
+    Algoritmo <|.. BellmanFord
+    Algoritmo <|.. BFS
+    Algoritmo <|.. DFS
+    Algoritmo <|.. VizinhoMaisProximo
+    Algoritmo <|.. RoteadorVRP
+
+    Algoritmo ..> Grafo : usa
+    Algoritmo ..> Resultado : cria
+    VizinhoMaisProximo ..> Dijkstra : matriz de distâncias
+
+    Grafo "1" *-- "*" Vertice
+    Grafo "1" *-- "*" Aresta
+    Aresta "*" --> "2" Vertice
+    Vertice <|-- POI
+
+    Resultado <|-- ResultadoCaminhoMinimo
+    Resultado <|-- ResultadoConectividade
+    Resultado <|-- ResultadoRota
+```
 
 ---
 
