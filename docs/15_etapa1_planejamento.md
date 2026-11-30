@@ -152,8 +152,52 @@ O vetor `pred[ ]` define a **árvore de busca** com raiz $s$. Ela tem o mesmo pa
 - **Não direcionado:** busca a partir de $s$. Se todos os vértices forem visitados, $G$ é conexo. Se não, recomeça a busca a partir de um vértice não visitado. O número de buscas iniciadas é o número de componentes.
 - **Direcionado:** $G$ é fortemente conexo se a busca a partir de $s$ alcança todos os vértices tanto em $G$ quanto no grafo reverso $G^T$, com as arestas invertidas.
 
-### 3.3 Rotas com Múltiplos POIs (TSP / VRP)
-<!-- Formule a estratégia para rotas com mais de 2 pontos de interesse utilizando a heurística do Vizinho Mais Próximo (Nearest Neighbor) sobre os menores caminhos calculados. -->
+### 3.3 Rotas com Múltiplos POIs: TSP e VRP
+
+POI = *Point of Interest* (ponto de interesse). TSP = *Traveling Salesman Problem* (Problema do Caixeiro Viajante). VRP = *Vehicle Routing Problem* (Problema de Roteamento de Veículos).
+
+#### 3.3.1 Definição do problema
+
+Seja $G = (V, E)$ um grafo ponderado em que cada aresta $(v, w)$ tem um custo $d_{vw}$. Seja $P \subseteq V$ um conjunto de POIs que precisam ser visitados, e seja $s \in V$ o ponto de partida, chamado **depósito** ou **centro de distribuição**. O problema é encontrar a rota, ou o conjunto de rotas, de menor custo total que visita todos os POIs e retorna a $s$.
+
+As saídas são:
+
+- `rota`: sequência ordenada de POIs;
+- `custo total`: soma dos pesos das arestas percorridas.
+
+Antes de resolver o problema, constrói-se a **matriz de distâncias** entre os POIs com os algoritmos de caminho mínimo da seção 3.1: Dijkstra ou Bellman-Ford a partir de cada POI, ou o Floyd-Warshall diretamente para todos os pares.
+
+#### 3.3.2 Conceitos utilizados
+
+- **Ciclo hamiltoniano:** ciclo que passa por todos os vértices exatamente uma vez.
+- **Grafo hamiltoniano:** grafo que possui um ciclo hamiltoniano. As condições suficientes vistas em aula são os teoremas de **Dirac** e de **Ore** e o **fecho hamiltoniano**. Essas condições garantem que o ciclo existe, mas não dizem como encontrá-lo.
+- **Estratégia gulosa:** a cada passo, escolhe a melhor opção local, como no exemplo de Manaus a São Paulo. É rápida, mas não garante a solução ótima.
+- **Heurística:** método que encontra uma solução boa, sem garantia de ser a ótima.
+
+#### 3.3.3 TSP (Problema do Caixeiro Viajante)
+
+**Problema:** encontrar o ciclo hamiltoniano de custo mínimo sobre os POIs, com um único veículo e sem restrição de capacidade.
+
+**Complexidade do problema:** é **NP-difícil**, ou seja, não se conhece algoritmo polinomial para resolvê-lo. A força bruta testa $(n - 1)!/2$ rotas, o que só é viável para poucos POIs.
+
+**Estratégia gulosa, ou vizinho mais próximo:**
+
+1. Parte de $s$.
+2. A cada passo, vai até o POI não visitado mais próximo.
+3. Depois de visitar todos, retorna a $s$.
+
+Essa heurística custa $O(n^2)$, mas pode gerar rotas piores que a ótima.
+
+#### 3.3.4 VRP (Problema de Roteamento de Veículos)
+
+**Problema:** generaliza o TSP para $k$ veículos que saem do depósito $s$. Cada POI é atendido por exatamente um veículo, e cada rota começa e termina em $s$. Pode haver restrição de capacidade (o **CVRP**, *Capacitated VRP*, Problema de Roteamento de Veículos Capacitado), em que a demanda atendida em cada rota não pode ultrapassar a capacidade do veículo.
+
+**Complexidade do problema:** também é **NP-difícil**, porque com $k = 1$ e sem capacidade o VRP é o próprio TSP.
+
+**Estratégia:**
+
+1. Agrupar os POIs por veículo, respeitando a capacidade.
+2. Roteirizar cada grupo como um TSP.
 
 ### 3.4 Modelagem UML — Motor de Algoritmos
 <!-- Insira o Diagrama de Classes UML com as classes e interfaces: DijkstraSolver, BellmanFordSolver, BfsDfsConectividade e VrpTspOptimizer. -->
