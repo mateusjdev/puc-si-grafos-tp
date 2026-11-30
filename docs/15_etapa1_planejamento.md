@@ -103,8 +103,54 @@ Também é chamado de **Ford-Moore-Bellman**, por ter sido proposto independente
 
 **Complexidade:** $O(n \cdot m)$, com $n = |V|$ e $m = |E|$: até $n - 1$ iterações, cada uma examinando as $m$ arestas.
 
-### 3.2 Verificação de Conectividade (BFS / DFS)
-<!-- Descreva a verificação prévia de conectividade por BFS/DFS para validar se origem e destino pertencem ao mesmo componente conexo. -->
+### 3.2 Verificação de Conectividade: BFS e DFS
+
+#### 3.2.1 Definição do problema
+
+Seja $G = (V, E)$ um grafo e $s \in V$ um vértice de origem. O problema é decidir se $G$ é **conexo**, ou seja, se existe caminho entre todo par de vértices. Se não for, o objetivo é identificar seus **componentes conexos**.
+
+Os dois algoritmos produzem as mesmas saídas:
+
+- `visitado[v]`: indica se $v$ é alcançável a partir de $s$;
+- `pred[v]`: vértice pelo qual $v$ foi descoberto.
+
+O vetor `pred[ ]` define a **árvore de busca** com raiz $s$. Ela tem o mesmo papel da árvore de caminhos mínimos da seção 3.1: `dist[v]` $= \infty$ lá corresponde a `visitado[v]` $=$ falso aqui.
+
+#### 3.2.2 Conceitos utilizados
+
+- **Grafo conexo:** existe caminho entre todo par de vértices.
+- **Componente conexo:** subgrafo conexo maximal. Um grafo desconexo tem 2 ou mais componentes.
+- **Fortemente conexo:** caso direcionado em que existe caminho de $v$ até $w$ e de $w$ até $v$, para todo par $v, w$.
+- **Alcançabilidade:** $w$ é alcançável a partir de $v$ se existe caminho de $v$ até $w$.
+
+#### 3.2.3 BFS (*Breadth-First Search*, busca em largura)
+
+**Estratégia:** usa uma **fila** (FIFO, *First In, First Out*):
+
+1. Marca $s$ e o insere na fila.
+2. Remove o vértice $v$ do início da fila e insere no fim os vizinhos de $v$ ainda não marcados, marcando cada um.
+3. Repete até a fila esvaziar.
+
+**Propriedade:** explora o grafo em camadas e obtém a **distância geodésica**, que é o menor número de arestas de $s$ até cada vértice. Foi usada no Edmonds-Karp e no Dinic.
+
+**Complexidade:** $O(n + m)$ com lista de adjacência e $O(n^2)$ com matriz de adjacência.
+
+#### 3.2.4 DFS (*Depth-First Search*, busca em profundidade)
+
+**Estratégia:** usa uma **pilha** (LIFO, *Last In, First Out*), que pode ser a pilha da recursão:
+
+1. Marca $s$.
+2. Avança para um vizinho ainda não marcado, indo o mais fundo possível.
+3. Quando não há mais vizinhos não marcados, retrocede.
+
+**Propriedade:** não garante o menor número de arestas, mas permite **detectar ciclos**, como na marcação 0/1/2 da ordenação topológica. Foi usada no Ford-Fulkerson.
+
+**Complexidade:** $O(n + m)$ com lista de adjacência e $O(n^2)$ com matriz de adjacência.
+
+#### 3.2.5 Verificação de conectividade
+
+- **Não direcionado:** busca a partir de $s$. Se todos os vértices forem visitados, $G$ é conexo. Se não, recomeça a busca a partir de um vértice não visitado. O número de buscas iniciadas é o número de componentes.
+- **Direcionado:** $G$ é fortemente conexo se a busca a partir de $s$ alcança todos os vértices tanto em $G$ quanto no grafo reverso $G^T$, com as arestas invertidas.
 
 ### 3.3 Rotas com Múltiplos POIs (TSP / VRP)
 <!-- Formule a estratégia para rotas com mais de 2 pontos de interesse utilizando a heurística do Vizinho Mais Próximo (Nearest Neighbor) sobre os menores caminhos calculados. -->
