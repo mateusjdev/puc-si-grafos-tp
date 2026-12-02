@@ -1,0 +1,6 @@
+@Calculon_HostAddress = http://localhost:5078
+
+GET {{Calculon_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
