@@ -1,0 +1,12 @@
+{
+  "ExpandedNodes": [
+    "",
+    "\\src",
+    "\\src\\backend",
+    "\\src\\backend\\Calculon",
+    "\\src\\backend\\Calculon\\Calculon",
+    "\\src\\backend\\Calculon\\Calculon\\Core"
+  ],
+  "SelectedNode": "\\src\\backend\\Calculon\\Calculon.sln",
+  "PreviewInSolutionExplorer": false
+}
