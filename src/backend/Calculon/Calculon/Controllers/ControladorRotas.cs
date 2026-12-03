@@ -9,16 +9,20 @@ namespace Calculon.Controllers
     public class ControladorRotas : ControllerBase
     {
         private readonly Util _util;
+        private readonly ILogger<ControladorRotas> _logger;
 
-        public ControladorRotas(Util util)
+        public ControladorRotas(ILogger<ControladorRotas> logger, Util util)
         {
             _util = util;
+            _logger = logger;
         }
 
         [HttpGet("ping")]
         public string Get()
         {
-            return _util.Ping();
+            var res = _util.Ping();
+            _logger.LogInformation("Ping: {PingResult}", res);
+            return res;
         }
     }
 }
