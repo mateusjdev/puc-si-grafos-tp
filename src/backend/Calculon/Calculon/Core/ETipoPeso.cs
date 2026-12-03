@@ -1,6 +1,6 @@
 ﻿namespace Calculon.Core
 {
-    public enum TipoPeso
+    public enum ETipoPeso
     {
         Distancia,
         Tempo

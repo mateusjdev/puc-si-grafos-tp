@@ -33,8 +33,8 @@ namespace Calculon.Core.Tests
             var destino = new Vertice(2, -19.9227460, -43.9924033);
             var aresta = new Aresta(origem, destino, 13.7, 25.4, 60.0, "Rua", 1);
 
-            Assert.AreEqual(13.7, aresta.GetPeso(TipoPeso.Distancia));
-            Assert.AreEqual(25.4, aresta.GetPeso(TipoPeso.Tempo));
+            Assert.AreEqual(13.7, aresta.GetPeso(ETipoPeso.Distancia));
+            Assert.AreEqual(25.4, aresta.GetPeso(ETipoPeso.Tempo));
         }
     }
 }

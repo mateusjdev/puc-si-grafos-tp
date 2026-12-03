@@ -28,11 +28,11 @@
             QuantidadeFaixas = quantidadeFaixas;
         }
 
-        public double GetPeso(TipoPeso tipo)
+        public double GetPeso(ETipoPeso tipo)
         {
             double peso = Distancia;
 
-            if (tipo == TipoPeso.Tempo)
+            if (tipo == ETipoPeso.Tempo)
             {
                 peso = Tempo;
             }
