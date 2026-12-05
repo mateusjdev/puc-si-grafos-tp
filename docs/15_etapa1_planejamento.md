@@ -919,16 +919,99 @@ classDiagram
 ## 5. Plano de Desenvolvimento, Métricas e Fluxo End-to-End (Tarefa 5 — Member 5)
 
 ### 5.1 Cronograma e Fases de Desenvolvimento
-<!-- Detalhe o cronograma dividido nas fases de implementação, integração, testes e escrita do artigo final SBC. -->
+
+Considerando a arquitetura e os módulos definidos nas seções anteriores, o desenvolvimento será organizado em fases de implementação, integração, testes e documentação. O cronograma abaixo é uma proposta relativa de seis passos, sem datas fixas. As atividades poderão ocorrer parcialmente em paralelo, desde que sejam respeitadas as dependências entre o parser, a estrutura do grafo, os algoritmos e a API.
+
+| Período sugerido | Fase | Atividades principais | Critério de conclusão |
+|---|---|---|---|
+| Passo 1 | Preparação dos dados e estrutura-base | Definir e separar a área geográfica de teste; organizar os arquivos GeoJSON; implementar e testar o `GeoJsonParser`; iniciar `Grafo`, `Vertice`, `Aresta` e `ListaDeAdjacencia`; definir como os dados serão disponibilizados ao `ChunkLoader`. | Arquivo geográfico lido corretamente e primeiros vértices e arestas representados na estrutura própria do projeto. |
+| Passo 2 | Implementação do motor de algoritmos | Implementar BFS e DFS para busca e alcançabilidade; implementar Dijkstra como algoritmo principal e Bellman-Ford para comparação; validar a reconstrução de caminhos e os dois pesos definidos por `TipoPeso` (distância e tempo). | Algoritmos executando sobre o grafo construído pelo projeto, com caminhos e custos conferidos em casos de teste. |
+| Passo 3 | Roteamento com múltiplos pontos | Implementar a matriz de distâncias entre POIs usando os caminhos mínimos; desenvolver `VizinhoMaisProximo` para ordenar as visitas; integrar a reconstrução e concatenação dos trechos. Manter `RoteadorVRP` como parte do motor quando houver suporte a múltiplos veículos e capacidade. | Rota entre dois pontos e itinerário aproximado com múltiplos POIs calculados sobre a mesma malha viária. |
+| Passo 4 | Geoprocessamento e API | Integrar `ChunkLoader` e `SpatialNearestNodeFinder`; garantir o carregamento do bloco espacial consultado; implementar o cálculo de proximidade por Haversine; disponibilizar `GET /obter-info-mapa`, `GET /no-mais-proximo` e `POST /calcular-rota`; integrar a API ao Leaflet.js. | O usuário consegue selecionar pontos no mapa, enviá-los à API e visualizar o caminho retornado. |
+| Passo 5 | Integração, testes e benchmarking | Testar o fluxo completo; validar vias direcionadas e pontos sem conexão; comparar Dijkstra e Bellman-Ford com a mesma base e os mesmos critérios de peso; coletar tempo, vértices visitados, arestas exploradas e memória estimada; corrigir problemas encontrados. | MVP integrado e validado; resultados experimentais registrados, sem valores estimados ou inventados. |
+| Passo 6 | Artigo SBC e preparação da apresentação | Consolidar diagramas, metodologia, telas e resultados; redigir e revisar o artigo em LaTeX no template SBC, com 12 a 15 páginas; preparar slides para a apresentação presencial de 20 minutos e o vídeo de demonstração de 12 a 18 minutos; revisar o histórico Git e organizar o pacote de entrega. | Código-fonte, fonte LaTeX, PDF do artigo e materiais de apresentação conferidos para entrega. |
+
+A sequência respeita as três etapas gerais do trabalho: modelagem e planejamento, desenvolvimento da ferramenta e apresentação/documentação final. A integração não ficará restrita até o quarto dia da semana: cada módulo deverá ser integrado gradualmente à branch de desenvolvimento assim que possuir testes básicos. Isso permite identificar incompatibilidades entre os modelos de dados, os algoritmos e os contratos da API antes da etapa final.
+
+O MVP prioriza a estrutura de grafo implementada em C#, o parser GeoJSON, BFS/DFS, Dijkstra, Bellman-Ford, roteamento por múltiplos POIs, o geoprocessamento e a visualização no Leaflet.js. Funcionalidades indicadas como futuras no planejamento como A*, filtros avançados de POIs, penalidades por tipo de via e um painel visual completo de métricas, não devem ser tratadas como requisitos obrigatórios para a primeira versão, salvo decisão posterior do grupo.
 
 ### 5.2 Metodologia de Medição e Benchmarking
-<!-- Especifique a coleta de tempo (Stopwatch), contagem de vértices explorados e estimativa de consumo de memória. -->
+
+A avaliação de desempenho será feita sobre a mesma malha viária, com os mesmos vértices de origem e destino e sob o mesmo critério de ponderação. Serão avaliados separadamente os dois critérios definidos na seção 2.1: menor distância, utilizando o peso em metros, e menor tempo teórico, utilizando o peso em segundos. Para cada cenário, Dijkstra e Bellman-Ford deverão receber o mesmo grafo, a mesma origem e o mesmo critério de peso.
+
+**Tempo de execução.** A medição será realizada em C# por meio de `System.Diagnostics.Stopwatch`. O cronômetro será iniciado imediatamente antes da chamada do algoritmo no `MotorDeAlgoritmos` e interrompido após o algoritmo produzir o resultado e as informações necessárias para reconstruir o caminho. O campo `tempoExecucaoMs`, previsto no objeto `Metricas` da resposta da API, representará o tempo dessa etapa de processamento algorítmico. O tempo de outras operações como o carregamento de blocos pelo `ChunkLoader`, associação das coordenadas aos vértices, comunicação HTTP e renderização no Leaflet.js não deverá ser confundido com o tempo do algoritmo. Caso seja útil, o tempo total da requisição poderá ser medido separadamente no controller.
+
+Para reduzir a influência de variações pontuais do ambiente, recomenda-se realizar uma execução inicial de aquecimento e, depois, pelo menos 30 execuções por combinação de algoritmo, critério de peso e par origem-destino. Devem ser registrados a média, a mediana, o menor e o maior tempo. Os testes devem ser executados no mesmo computador, com a mesma versão do .NET, a mesma configuração de compilação e a mesma base de dados. Os resultados de distância e tempo devem permanecer em grupos separados, pois representam funções de custo diferentes.
+
+**Contagem de vértices e arestas.** Os algoritmos deverão manter contadores durante a execução, que serão utilizados para preencher `verticesVisitados` e `arestasExploradas` em `Metricas`:
+
+- `verticesVisitados`: quantidade de vértices efetivamente processados. Em BFS/DFS, corresponde aos vértices marcados como visitados. Em Dijkstra, corresponde aos vértices retirados da estrutura de seleção e processados, respeitando a implementação utilizada. Em Bellman-Ford, deve-se registrar separadamente a quantidade de vértices considerados nas passagens, caso esse contador seja apresentado, pois o algoritmo percorre repetidamente as arestas.
+- `arestasExploradas`: quantidade de arestas examinadas durante a execução. No Bellman-Ford, uma mesma aresta pode ser examinada em várias passagens e cada exame deverá ser contado. Em Dijkstra e BFS/DFS, serão contadas as arestas de saída efetivamente percorridas pelo algoritmo.
+- `relaxamentosBemSucedidos`: contador interno complementar, recomendado para análise, que registra quantas vezes uma estimativa de distância foi efetivamente reduzida. Esse indicador ajuda a explicar o comportamento dos algoritmos, embora não faça parte do exemplo mínimo de `Metricas` apresentado no contrato da API.
+
+Como os algoritmos possuem estratégias distintas, a definição dos contadores deverá ser mantida de forma consistente em todas as execuções e descrita no relatório. A contagem de arestas examinadas não representa necessariamente o número de arestas diferentes do grafo, pois uma mesma aresta pode ser visitada mais de uma vez.
+
+**Estimativa de memória.** A memória será apresentada como estimativa de alocação gerenciada durante a execução, e não como o consumo total de memória do processo. Para uma execução síncrona do algoritmo na mesma thread, poderá ser utilizada a diferença entre duas leituras de `GC.GetAllocatedBytesForCurrentThread()`, realizadas imediatamente antes e depois da chamada. O resultado em bytes será convertido para kilobytes e utilizado para preencher `memoriaEstimadaKB`. Como medida complementar, `GC.GetTotalMemory(false)` poderá ser registrado antes e depois do teste para observar a variação aproximada do heap gerenciado. Essa segunda medida é influenciada pelo coletor de lixo e não representa o pico de memória nem o consumo isolado do algoritmo; por isso, deve ser identificada como estimativa.
+
+**Comparação e validação dos resultados.** Dijkstra será o algoritmo principal do roteamento, pois os pesos de distância e tempo definidos para as vias são não negativos. Bellman-Ford será executado como alternativa comparativa nos experimentos do relatório, não como caminho padrão da API. Para cada cenário, deverão ser comparados o tempo, o número de vértices processados, o número de arestas examinadas e a memória estimada. Também será verificado se os algoritmos retornam o mesmo custo mínimo para a mesma origem, destino e ponderação. A comparação deve considerar que Bellman-Ford examina repetidamente as arestas, enquanto Dijkstra seleciona vértices de acordo com as estimativas de distância.
+
+Os testes deverão incluir, pelo menos, origem igual ao destino, caminho existente, destino inalcançável, vias de mão única e mão dupla, seleção de cada critério de peso e itinerário com mais de dois POIs. Em grafos direcionados, a verificação de conectividade deve considerar a alcançabilidade no sentido das arestas: para uma rota de origem até destino, não é necessário que exista também um caminho de volta. A condição de forte conectividade só deve ser usada quando o objetivo for verificar caminhos nos dois sentidos entre todos os vértices.
+
+Os resultados serão apresentados em tabelas e, quando pertinente, gráficos comparativos. O campo `Metricas` da resposta `RotaCalculada` poderá conter `tempoExecucaoMs`, `verticesVisitados`, `arestasExploradas` e `memoriaEstimadaKB`, conforme o contrato exemplificado na seção 4.3. A exibição de um painel visual completo de métricas no frontend permanece uma funcionalidade futura descrita no MVP; isso não impede que o backend registre e devolva as métricas necessárias aos testes e ao artigo. Nenhum resultado numérico será antecipado: os valores deverão ser incluídos somente após a implementação e a execução dos experimentos.
 
 ### 5.3 Matriz de Responsabilidades e Versionamento (Git)
-<!-- Defina a matriz de responsabilidades dos integrantes e a estratégia de branches/commits no Git. -->
+
+A matriz a seguir mantém a divisão das cinco tarefas definida pelo grupo. O responsável principal coordena o módulo e consolida sua integração, mas os demais integrantes deverão participar das revisões e dos testes. A divisão não significa que um integrante ficará restrito à documentação ou à interface: todos devem contribuir tecnicamente para o núcleo de algoritmos em grafos.
+
+| Integrante | Responsabilidade principal | Entregas e contribuições técnicas previstas |
+|---|---|---|
+| Tarefa 1 | Parser e dados geográficos | Implementar `GeoJsonParser`; ler os arquivos GeoJSON; converter geometrias em vértices e arestas; interpretar `oneway`, `maxspeed`, `highway` e `lanes` quando disponíveis; testar a criação das conexões e o sentido das vias. |
+| Tarefa 2 | Estrutura e representação do grafo | Implementar `Grafo`, `Vertice`, `Aresta`, `ListaDeAdjacencia` e `TipoPeso`; manter operações de inserção e consulta; verificar os pesos de distância e tempo e a consistência das conexões utilizadas pelos algoritmos. |
+| Tarefa 3 | Motor de algoritmos | Implementar e validar BFS, DFS, Dijkstra e Bellman-Ford; desenvolver `VizinhoMaisProximo` para o TSP aproximado e integrar `RoteadorVRP` quando houver necessidade de múltiplos veículos e restrições de capacidade; documentar complexidades e resultados. |
+| Tarefa 4 | Geoprocessamento, API e interface | Integrar `SpatialNearestNodeFinder` e `ChunkLoader`; implementar a busca pelo vértice mais próximo com Haversine; disponibilizar os endpoints REST e seus objetos de resposta; integrar a API ao Leaflet.js e testar o fluxo de seleção e visualização das rotas. |
+| Tarefa 5 | Métricas, integração e fluxo End-to-End | Instrumentar os algoritmos com `Stopwatch` e contadores; implementar a coleta da estimativa de memória; preparar e executar os experimentos comparativos; validar os resultados integrados; elaborar o diagrama de sequência e consolidar o plano de desenvolvimento e a metodologia de benchmarking. |
+
+Além das entregas principais, cada integrante deverá participar de pelo menos uma atividade conjunta de implementação, revisão ou teste relacionada às estruturas e aos algoritmos de grafos. O responsável pela Tarefa 4, por exemplo, deverá validar a alcançabilidade e os caminhos retornados pela API junto ao responsável pelo motor de algoritmos. O responsável pela Tarefa 5 deverá integrar a instrumentação diretamente às execuções de BFS/DFS, Dijkstra e Bellman-Ford, e não apenas produzir a documentação dos resultados. Essa colaboração permite demonstrar contribuições técnicas individuais no histórico do repositório.
+
+**Estratégia de branches.** O repositório utilizará as seguintes branches principais:
+
+- `main`: versão estável do projeto, destinada às versões revisadas e às entregas.
+- `dev`: branch de integração dos módulos e das funcionalidades em desenvolvimento.
+- `feature/nome-do-modulo`: branches temporárias para cada funcionalidade, por exemplo `feature/geojson-parser`, `feature/grafo-lista-adjacencia`, `feature/motor-algoritmos`, `feature/chunk-loader-spatial-finder`, `feature/api-leaflet` e `feature/metricas-benchmark`.
+- `fix/nome-do-ajuste`: branches para correções identificadas durante a integração e os testes.
+
+Cada integrante deverá desenvolver suas alterações em uma branch própria ou em uma branch de funcionalidade identificável, mantendo commits associados à sua conta individual. Quando uma funcionalidade estiver pronta, deverá ser aberta uma solicitação de integração (*pull request*) para `dev`, acompanhada dos testes pertinentes e, preferencialmente, da revisão de outro integrante. A branch `main` receberá apenas versões integradas e consideradas estáveis. Não se recomenda realizar alterações diretamente em `main`.
+
+**Padrão de commits.** As mensagens deverão ser objetivas e indicar o tipo de mudança e o módulo afetado. Recomenda-se utilizar os prefixos `feat` para funcionalidade, `fix` para correção, `test` para testes, `refactor` para reestruturação interna e `docs` para documentação. Exemplos:
+
+- `feat(parser): interpretar atributos das vias no GeoJSON`
+- `feat(grafo): implementar lista de adjacência`
+- `feat(dijkstra): calcular caminho mínimo por tempo`
+- `feat(spatial): carregar chunk e localizar vértice próximo`
+- `test(benchmark): comparar Dijkstra e Bellman-Ford`
+- `docs(artigo): incluir metodologia de avaliação`
+
+Os commits deverão ser frequentes e representar alterações coerentes, evitando concentrar todo o trabalho em um único commit no fim do projeto. Essa organização facilita a revisão, a identificação de regressões e a avaliação das contribuições individuais, que fazem parte dos critérios do trabalho.
 
 ### 5.4 Modelagem UML — Diagrama de Sequência (Fluxo End-to-End)
-<!-- Insira o Diagrama de Sequência UML completo: interação no Leaflet.js -> RouteApiController -> SpatialNearestNodeFinder -> BFS/DFS -> Dijkstra -> retorno e renderização da rota. -->
+
+O fluxo começa com a disponibilização das informações gerais da malha viária para o frontend. Quando o Leaflet.js é inicializado, consulta `GET /obter-info-mapa` e utiliza o `boundingBox` retornado para ajustar o enquadramento com `map.fitBounds()`. Em seguida, o usuário seleciona dois ou mais pontos no mapa. Para alinhar um marcador ao grafo, o frontend pode consultar `GET /no-mais-proximo`; essa operação é útil para a visualização, mas a requisição de rota também deverá associar suas coordenadas a vértices válidos no backend.
+
+Ao receber `POST /calcular-rota`, o `RouteApiController` valida a lista de coordenadas e solicita ao `SpatialNearestNodeFinder` que associe cada ponto ao vértice mais próximo. O localizador utiliza `ChunkLoader.EnsureLoaded(coordenada)` para garantir que o bloco espacial correspondente esteja disponível, consulta os vértices candidatos e calcula as distâncias geodésicas pela fórmula de Haversine. O resultado de cada busca é um `Vertice` pertencente ao grafo.
+
+Quando há somente origem e destino, BFS ou DFS pode verificar previamente se o destino é alcançável a partir da origem, respeitando o sentido das arestas. Se houver caminho, o `MotorDeAlgoritmos` executa Dijkstra com o critério selecionado em `TipoPeso` e obtém o caminho mínimo. Se o destino não for alcançável, a API retorna `400 Bad Request` com o objeto `RotaInvalida`, conforme o contrato da seção 4.3.
+
+Quando há múltiplos POIs, o motor calcula os menores caminhos entre os pontos selecionados e constrói a matriz de distâncias. A estratégia `VizinhoMaisProximo` utiliza os custos dessa matriz para escolher sucessivamente o POI não visitado de menor custo alcançável e definir uma ordem aproximada de visita. Os caminhos correspondentes aos trechos são então reconstruídos e concatenados. Como a formulação de TSP apresentada na seção 3.3 prevê o retorno ao depósito, o primeiro POI será considerado o ponto inicial e deverá ser incluído novamente ao final do itinerário. Caso o grupo decida oferecer também rotas abertas, que terminam em um destino diferente da origem, essa opção deverá ser diferenciada na regra de negócio e no contrato da API, pois o `Coordenadas[]` atual não contém um parâmetro explícito para indicar esse comportamento. Essa estratégia é uma heurística para o TSP e não garante o ótimo global. O `RoteadorVRP` poderá ser utilizado quando o escopo contemplar vários veículos e restrições de capacidade; essas condições não devem ser presumidas para o fluxo básico do MVP.
+
+Por fim, o controller monta `RotaCalculada`, contendo o estado da operação, a distância total, o tempo teórico, a sequência de coordenadas do caminho e o objeto `Metricas`. A resposta HTTP é enviada ao frontend, que transforma os pontos na ordem esperada pelo Leaflet.js, desenha a rota com `L.polyline` e apresenta os custos calculados.
+
+![Diagrama de sequência End-to-End](./images/diagrama-sequencia-uml.png)
+
+*Fluxo End-to-End da aplicação.*
+
+O diagrama utiliza `RouteApiController` como nome do controller, seguindo a arquitetura descrita na seção 4.2. Na seção 4.4, a classe aparece nomeada como `Controller`; recomenda-se padronizar essa nomenclatura na revisão final do documento. Também é importante manter a distinção entre as coordenadas capturadas pelo Leaflet.js e o objeto `Coordenadas` da API: o frontend trabalha com latitude/longitude na representação do mapa, enquanto o contrato recebe os campos `longitude` e `latitude`.
+
+A medição de `tempoExecucaoMs` deverá seguir a definição da seção 5.2, sem somar silenciosamente o tempo de carregamento espacial, comunicação HTTP ou renderização. O objeto `RotaCalculada` retornado pela API deverá seguir os campos descritos na seção 4.3: `sucesso`, `conectado`, `distanciaTotalMetros`, `tempoTotalSegundos`, `caminho` e `metricas`.
 
 ---
 
