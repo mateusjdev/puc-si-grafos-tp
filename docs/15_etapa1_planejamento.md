@@ -23,9 +23,9 @@ Como premissa de escopo, a malha viária é tratada sob uma perspectiva **estát
 
 ### 1.2 Dados de Entrada (OpenStreetMap / GeoJSON)
 
-A malha viária utilizada como entrada provém do **OpenStreetMap (OSM)**, base cartográfica colaborativa de dados geoespaciais abertos. Os recortes viários são extraídos por meio de ferramentas como **Overpass API**, **Geofabrik** ou **QGIS** (filtrando elementos que contenham a tag `highway`) e exportados no formato padronizado **GeoJSON (RFC 7946)** em arquivos com extensão `.geojson`.
+A malha viária utilizada como entrada provém do **OpenStreetMap (OSM)**, base cartográfica colaborativa de dados geoespaciais abertos. Os recortes viários são extraídos por meio da ferramenta  **Overpass API** (filtrando elementos que contenham a tag `highway`) e exportados no formato padronizado **GeoJSON (RFC 7946)** em arquivos com extensão `.geojson`.
 
-Como área geográfica de referência para os testes e demonstrações do sistema, adota-se um recorte urbano de **Belo Horizonte (MG)** — compatível com o *bounding box* exemplificado nos contratos da API (Seção 4.3: latitudes entre `-20.0150` e `-19.8100` e longitudes entre `-44.0450` e `-43.8600`). Ainda assim, o módulo de parsing é projetado de maneira agnóstica à cidade, podendo carregar qualquer recorte urbano que respeite o mesmo esquema GeoJSON.
+Como área geográfica de referência para os testes e demonstrações do sistema, adota-se um recorte urbano de **Belo Horizonte (MG)**. Ainda assim, o módulo de parsing é projetado de maneira agnóstica à cidade, podendo carregar qualquer recorte urbano que respeite o mesmo esquema GeoJSON.
 
 #### Estrutura Esperada do Arquivo `.geojson`
 
@@ -37,8 +37,6 @@ O arquivo de entrada deve possuir um objeto raiz do tipo `FeatureCollection` con
   - `type`: espera-se `"LineString"` para segmentos viários lineares;
   - `coordinates`: sequência ordenada de pelo menos dois pares numéricos no formato **`[longitude, latitude]`**.
 - **`properties`:** dicionário de atributos (tags OSM) associados à via, incluindo `highway`, `oneway`, `maxspeed`, `lanes`, além de tags auxiliares como `name` e `junction`.
-
-> **Atenção à ordem das coordenadas (RFC 7946):** o padrão GeoJSON define cada posição como `[longitude, latitude]` (eixo X seguido do eixo Y), ordem inversa à convenção geográfica `(latitude, longitude)` adotada na entidade `Vertice` e no cálculo da distância de Haversine. O parser realiza essa inversão explicitamente durante a leitura.
 
 Abaixo apresenta-se um exemplo simplificado de entrada esperada:
 
@@ -96,16 +94,16 @@ Por se tratar de uma base colaborativa, arquivos exportados do OpenStreetMap fre
    - O valor textual é higienizado para extrair a parte numérica positiva em km/h (ex.: `"60 km/h"` $\to 60{,}0$; valores expressos em milhas por hora, como `"30 mph"`, são convertidos multiplicando por $1{,}60934$).
    - Caso a tag esteja ausente, vazia ou contenha valores não numéricos (ex.: `"BR:urban"`, `"signals"`), utiliza-se uma tabela de velocidades padrão urbanas baseada na hierarquia de `highway`, assegurando sempre $v(e) > 0$:
 
-| Categoria `highway` | Velocidade Padrão (km/h) |
-| :--- | :---: |
-| `motorway` | 80 |
-| `trunk` | 70 |
-| `primary` | 60 |
-| `secondary` | 50 |
-| `tertiary`, `*_link` | 40 |
-| `residential`, `unclassified` | 30 |
-| `living_street`, `service` | 20 |
-| Outros casos válidos | 40 |
+    | Categoria `highway` | Velocidade Padrão (km/h) |
+    | :--- | :---: |
+    | `motorway` | 80 |
+    | `trunk` | 70 |
+    | `primary` | 60 |
+    | `secondary` | 50 |
+    | `tertiary`, `*_link` | 40 |
+    | `residential`, `unclassified` | 30 |
+    | `living_street`, `service` | 20 |
+    | Outros casos válidos | 40 |
 
 4. **`lanes` (Quantidade de faixas):**
    - Converte-se o valor textual para um inteiro positivo (`int`). Caso contenha valores inválidos, negativos, zero ou esteja ausente, o campo `quantidadeFaixas` da `Aresta` recebe `null` (`int?`), mantendo fidelidade aos dados originais e viabilizando extensões futuras (como penalidades por capacidade de via).
