@@ -33,7 +33,7 @@
 * **Integrante:** Member 4
 * **Escopo no Documento:**
   * Especificação da função espacial de proximidade (*Snap to Nearest Node*) via fórmula de Haversine para converter cliques no mapa em vértices válidos do grafo.
-  * Arquitetura do sistema: integração entre a aplicação console em C# (servidor Kestrel / Minimal API) e a interface gráfica baseada em Leaflet.js.
+  * Arquitetura do sistema: integração entre a aplicação console em C# (servidor Minimal API) e a interface gráfica baseada em Leaflet.js.
   * Especificação dos contratos da API REST (endpoints `GET /api/rota`, parâmetros de entrada e estrutura de resposta em JSON).
 * **Modelagem UML Obrigatória:**
   * **Diagrama de Classes UML (API e DTOs):** Modelar as classes `SpatialNearestNodeFinder`, `RouteApiController`, `RouteRequestDTO`, `RouteResultDTO` e `MetricsDTO`.
