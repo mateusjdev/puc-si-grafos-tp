@@ -2,9 +2,7 @@
 
 <!-- Identificação do grupo, tema escolhido (Tema 2: Otimização de Rotas Urbanas com Base em Mapas) e link do repositório Git -->
 
----
-
-## 1. Descrição do Problema e Especificação dos Dados (Tarefa 1 — Member 1)
+## 1. Descrição do Problema e Especificação dos Dados (Tarefa 1)
 
 ### 1.1 Contextualização do Problema
 
@@ -287,9 +285,7 @@ classDiagram
     ConversorAtributos ..> AtributoViarioInvalidoException : lança
 ```
 
----
-
-## 2. Modelagem Conceitual do Grafo e Justificativa (Tarefa 2 — Member 2)
+## 2. Modelagem Conceitual do Grafo e Justificativa (Tarefa 2)
 
 ### 2.1 Abstração Matemática do Mapa
 
@@ -408,9 +404,7 @@ A separação dessas responsabilidades favorece a organização, a manutenção 
 
 Fonte: elaboração própria.
 
----
-
-## 3. Especificação Teórica dos Algoritmos (Tarefa 3 — Member 3)
+## 3. Especificação Teórica dos Algoritmos (Tarefa 3)
 
 ### 3.1 Caminho Mínimo: Dijkstra e Bellman-Ford
 
@@ -678,9 +672,7 @@ classDiagram
     Resultado <|-- ResultadoRota
 ```
 
----
-
-## 4. Geoprocessamento, Arquitetura de Comunicação e API (Tarefa 4 — Member 4)
+## 4. Geoprocessamento, Arquitetura de Comunicação e API (Tarefa 4)
 
 ### 4.1 Função Espacial de Proximidade (*Snap to Nearest Node*)
 
@@ -717,8 +709,6 @@ Onde:
 - $R = 6.371.000\text{ m}$ (raio médio da Terra);
 - $d$ é a distância geodésica resultante em metros.
 
----
-
 ### 4.2 Arquitetura do Sistema
 
 A arquitetura da aplicação segue o modelo cliente-servidor desacoplado via HTTP/JSON:
@@ -732,7 +722,7 @@ A arquitetura da aplicação segue o modelo cliente-servidor desacoplado via HTT
   - Ao capturar cliques do usuário no mapa base (OpenStreetMap), pode consultar `GET /no-mais-proximo` para alinhar visualmente o marcador ao vértice viário mais próximo (*snap*).
   - Ao solicitar uma rota com 2 ou mais pontos, envia a lista ordenada de `Coordenadas[]` para `POST /calcular-rota`, renderizando o caminho retornado (`caminho`) como uma polilinha (`L.polyline`) e exibindo distância total, tempo estimado e métricas de execução.
 
-```
+```txt
 +----------------------+       HTTP / JSON       +----------------------------------+
 |   Frontend Web       | <=====================> |   Backend C# (API)               |
 |   (Leaflet.js)       |                         |   RouteApiController             |
@@ -742,8 +732,6 @@ A arquitetura da aplicação segue o modelo cliente-servidor desacoplado via HTT
 | - L.polyline (rota)  |                         |     +-> Motor de Roteamento      |
 +----------------------+                         +----------------------------------+
 ```
-
----
 
 ### 4.3 Contratos da API REST
 
@@ -832,8 +820,6 @@ Executa o *Snap to Nearest Node* para uma coordenada geográfica informada via *
 }
 ```
 
----
-
 ### 4.4 Modelagem UML — API e DTOs
 
 O diagrama de classes abaixo modela a camada de exposição HTTP (`RouteApiController`), o módulo de geoprocessamento (`SpatialNearestNodeFinder` e `ChunkLoader`) e os DTOs definidos no contrato TypeSpec (`docs/api/main.tsp`).
@@ -914,16 +900,14 @@ classDiagram
     InformacoesMapa *-- BoundingBox : boundingBox
 ```
 
----
-
-## 5. Plano de Desenvolvimento, Métricas e Fluxo End-to-End (Tarefa 5 — Member 5)
+## 5. Plano de Desenvolvimento, Métricas e Fluxo End-to-End (Tarefa 5)
 
 ### 5.1 Cronograma e Fases de Desenvolvimento
 
 Considerando a arquitetura e os módulos definidos nas seções anteriores, o desenvolvimento será organizado em fases de implementação, integração, testes e documentação. O cronograma abaixo é uma proposta relativa de seis passos, sem datas fixas. As atividades poderão ocorrer parcialmente em paralelo, desde que sejam respeitadas as dependências entre o parser, a estrutura do grafo, os algoritmos e a API.
 
 | Período sugerido | Fase | Atividades principais | Critério de conclusão |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Passo 1 | Preparação dos dados e estrutura-base | Definir e separar a área geográfica de teste; organizar os arquivos GeoJSON; implementar e testar o `GeoJsonParser`; iniciar `Grafo`, `Vertice`, `Aresta` e `ListaDeAdjacencia`; definir como os dados serão disponibilizados ao `ChunkLoader`. | Arquivo geográfico lido corretamente e primeiros vértices e arestas representados na estrutura própria do projeto. |
 | Passo 2 | Implementação do motor de algoritmos | Implementar BFS e DFS para busca e alcançabilidade; implementar Dijkstra como algoritmo principal e Bellman-Ford para comparação; validar a reconstrução de caminhos e os dois pesos definidos por `TipoPeso` (distância e tempo). | Algoritmos executando sobre o grafo construído pelo projeto, com caminhos e custos conferidos em casos de teste. |
 | Passo 3 | Roteamento com múltiplos pontos | Implementar a matriz de distâncias entre POIs usando os caminhos mínimos; desenvolver `VizinhoMaisProximo` para ordenar as visitas; integrar a reconstrução e concatenação dos trechos. Manter `RoteadorVRP` como parte do motor quando houver suporte a múltiplos veículos e capacidade. | Rota entre dois pontos e itinerário aproximado com múltiplos POIs calculados sobre a mesma malha viária. |
@@ -964,7 +948,7 @@ Os resultados serão apresentados em tabelas e, quando pertinente, gráficos com
 A matriz a seguir mantém a divisão das cinco tarefas definida pelo grupo. O responsável principal coordena o módulo e consolida sua integração, mas os demais integrantes deverão participar das revisões e dos testes. A divisão não significa que um integrante ficará restrito à documentação ou à interface: todos devem contribuir tecnicamente para o núcleo de algoritmos em grafos.
 
 | Integrante | Responsabilidade principal | Entregas e contribuições técnicas previstas |
-|---|---|---|
+| --- | --- | --- |
 | Tarefa 1 | Parser e dados geográficos | Implementar `GeoJsonParser`; ler os arquivos GeoJSON; converter geometrias em vértices e arestas; interpretar `oneway`, `maxspeed`, `highway` e `lanes` quando disponíveis; testar a criação das conexões e o sentido das vias. |
 | Tarefa 2 | Estrutura e representação do grafo | Implementar `Grafo`, `Vertice`, `Aresta`, `ListaDeAdjacencia` e `TipoPeso`; manter operações de inserção e consulta; verificar os pesos de distância e tempo e a consistência das conexões utilizadas pelos algoritmos. |
 | Tarefa 3 | Motor de algoritmos | Implementar e validar BFS, DFS, Dijkstra e Bellman-Ford; desenvolver `VizinhoMaisProximo` para o TSP aproximado e integrar `RoteadorVRP` quando houver necessidade de múltiplos veículos e restrições de capacidade; documentar complexidades e resultados. |
@@ -1012,8 +996,6 @@ Por fim, o controller monta `RotaCalculada`, contendo o estado da operação, a 
 O diagrama utiliza `RouteApiController` como nome do controller, seguindo a arquitetura descrita na seção 4.2. Na seção 4.4, a classe aparece nomeada como `Controller`; recomenda-se padronizar essa nomenclatura na revisão final do documento. Também é importante manter a distinção entre as coordenadas capturadas pelo Leaflet.js e o objeto `Coordenadas` da API: o frontend trabalha com latitude/longitude na representação do mapa, enquanto o contrato recebe os campos `longitude` e `latitude`.
 
 A medição de `tempoExecucaoMs` deverá seguir a definição da seção 5.2, sem somar silenciosamente o tempo de carregamento espacial, comunicação HTTP ou renderização. O objeto `RotaCalculada` retornado pela API deverá seguir os campos descritos na seção 4.3: `sucesso`, `conectado`, `distanciaTotalMetros`, `tempoTotalSegundos`, `caminho` e `metricas`.
-
----
 
 ## 6. Diagrama de Classes Geral do Sistema (Unificado)
 
