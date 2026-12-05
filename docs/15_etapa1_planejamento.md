@@ -7,21 +7,285 @@
 ## 1. Descrição do Problema e Especificação dos Dados (Tarefa 1 — Member 1)
 
 ### 1.1 Contextualização do Problema
-<!-- Descreva o contexto do Tema 2 (Otimização de Rotas Urbanas com Base em Mapas), o problema a ser resolvido e os objetivos da solução. -->
+
+O crescimento contínuo dos centros urbanos torna o planejamento eficiente de deslocamentos um desafio central para a mobilidade cotidiana, serviços de entrega, transporte de emergência e logística urbana. Em uma malha viária real, escolher um bom trajeto entre dois ou mais pontos exige lidar simultaneamente com sentidos obrigatórios de circulação (vias de mão única e mão dupla), hierarquia de vias, diferentes limites de velocidade, possíveis trechos desconectados e múltiplas paradas intermediárias.
+
+Inserido no **Tema 2 (Otimização de Rotas Urbanas com Base em Mapas)**, este projeto propõe o desenvolvimento de uma ferramenta computacional capaz de modelar uma malha viária urbana real como um grafo direcionado e ponderado, permitindo calcular e visualizar rotas otimizadas a partir de pontos geográficos selecionados pelo usuário. O problema consiste em, dada uma base geoespacial real e uma sequência de dois ou mais pontos de interesse (POIs), determinar o trajeto válido de menor custo — considerando como critério de otimização tanto a **menor distância física (em metros)** quanto o **menor tempo teórico de deslocamento (em segundos)**.
+
+Para atender às diretrizes técnicas do projeto, a solução tem como objetivos principais:
+
+- **Ingestão de dados geográficos reais:** ler, validar e converter arquivos GeoJSON provenientes do OpenStreetMap em uma representação computacional de grafo, preservando a topologia de interseções e os atributos viários relevantes.
+- **Implementação própria em C#:** construir do zero as estruturas de dados do grafo (lista de adjacência) e os algoritmos de busca e roteamento, sem uso de bibliotecas prontas de grafos.
+- **Roteamento confiável e multi-ponto:** mapear cliques geográficos arbitrários para o vértice viário mais próximo (*Snap to Nearest Node*), validar previamente a conectividade entre origem e destino (BFS/DFS), calcular caminhos mínimos via **Dijkstra** (com **Bellman-Ford** como base comparativa de desempenho) e ordenar rotas com múltiplos POIs por meio da heurística do Vizinho Mais Próximo (TSP/VRP).
+- **Visualização interativa e análise experimental:** expor o motor de roteamento em uma API REST integrada a uma interface web em **Leaflet.js**, coletando métricas de tempo de execução, vértices visitados, arestas exploradas e memória estimada para análise no relatório técnico.
+
+Como premissa de escopo, a malha viária é tratada sob uma perspectiva **estática**: fatores dinâmicos como congestionamentos em tempo real, tempos semafóricos, condições climáticas e restrições temporárias de conversão não são incorporados inicialmente, de modo que os tempos calculados correspondem a estimativas teóricas baseadas na extensão dos trechos e nos limites de velocidade das vias.
 
 ### 1.2 Dados de Entrada (OpenStreetMap / GeoJSON)
-<!-- Especifique a origem da malha viária (OpenStreetMap/GeoJSON), área geográfica coberta e estrutura esperada dos arquivos de entrada. -->
+
+A malha viária utilizada como entrada provém do **OpenStreetMap (OSM)**, base cartográfica colaborativa de dados geoespaciais abertos. Os recortes viários são extraídos por meio da ferramenta  **Overpass API** (filtrando elementos que contenham a tag `highway`) e exportados no formato padronizado **GeoJSON (RFC 7946)** em arquivos com extensão `.geojson`.
+
+Como área geográfica de referência para os testes e demonstrações do sistema, adota-se um recorte urbano de **Belo Horizonte (MG)**. Ainda assim, o módulo de parsing é projetado de maneira agnóstica à cidade, podendo carregar qualquer recorte urbano que respeite o mesmo esquema GeoJSON.
+
+#### Estrutura Esperada do Arquivo `.geojson`
+
+O arquivo de entrada deve possuir um objeto raiz do tipo `FeatureCollection` contendo um vetor `features`. Cada elemento desse vetor representa uma via (ou trecho de via) com os seguintes campos essenciais:
+
+- **`type`:** valor literal `"Feature"`.
+- **`id`** *(opcional)*: identificador original da feição no OpenStreetMap (ex.: `"way/123456789"`).
+- **`geometry`:** objeto geográfico contendo:
+  - `type`: espera-se `"LineString"` para segmentos viários lineares;
+  - `coordinates`: sequência ordenada de pelo menos dois pares numéricos no formato **`[longitude, latitude]`**.
+- **`properties`:** dicionário de atributos (tags OSM) associados à via, incluindo `highway`, `oneway`, `maxspeed`, `lanes`, além de tags auxiliares como `name` e `junction`.
+
+Abaixo apresenta-se um exemplo simplificado de entrada esperada:
+
+```json
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "way/4821901",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [-43.93780, -19.92080],
+          [-43.93695, -19.92145],
+          [-43.93610, -19.92210]
+        ]
+      },
+      "properties": {
+        "name": "Avenida Afonso Pena",
+        "highway": "primary",
+        "oneway": "yes",
+        "maxspeed": "60",
+        "lanes": "3"
+      }
+    }
+  ]
+}
+```
 
 ### 1.3 Atributos Viários Processados
-<!-- Detalhe como cada atributo será interpretado no processamento:
-- oneway (sentido das vias)
-- maxspeed (velocidade máxima)
-- highway (tipo de via)
-- lanes (quantidade de faixas)
--->
+
+Por se tratar de uma base colaborativa, arquivos exportados do OpenStreetMap frequentemente contêm tags ausentes, formatos textuais heterogêneos e feições não destinadas ao tráfego motorizado. Para garantir consistência na construção do grafo e respeitar as pré-condições matemáticas da Seção 2.1 (em especial $v(e) > 0$), o parser aplica regras determinísticas de filtragem, normalização e preenchimento padrão (*fallback*).
+
+| Atributo OSM | Papel no Grafo | Valores Comuns no OSM | Regra de Fallback / Tratamento |
+| :--- | :--- | :--- | :--- |
+| `highway` | Filtra vias trafegáveis e define `tipoVia` na `Aresta` | `"primary"`, `"secondary"`, `"residential"`, `"footway"` | Se ausente ou fora da lista de vias veiculares permitidas, a *feature* é descartada |
+| `oneway` | Define a direcionalidade (1 aresta ou 2 arestas opostas) | `"yes"`, `"no"`, `"-1"`, `"1"`, `"true"` | Assume mão dupla, exceto em `highway=motorway`, `motorway_link` ou `junction=roundabout` (mão única direta) |
+| `maxspeed` | Define `velocidadeMaxima` (km/h) e calcula o peso `tempo` | `"60"`, `"60 km/h"`, `"30 mph"` | Aplica velocidade padrão inferida pela tabela de hierarquia do atributo `highway` |
+| `lanes` | Metadado complementar (`quantidadeFaixas`) na `Aresta` | `"1"`, `"2"`, `"3"`, `"4"` | Quando ausente ou inválido, armazena `null` (`int?`), sem impedir a criação da aresta |
+
+#### Regras Detalhadas por Atributo
+
+1. **`highway` (Tipo e hierarquia da via):**
+   - **Vias aceitas (malha veicular):** `motorway`, `motorway_link`, `trunk`, `trunk_link`, `primary`, `primary_link`, `secondary`, `secondary_link`, `tertiary`, `tertiary_link`, `residential`, `unclassified`, `living_street` e `service`.
+   - **Vias descartadas:** feições voltadas a pedestres, ciclistas ou obras sem circulação veicular (`footway`, `pedestrian`, `steps`, `path`, `cycleway`, `bridleway`, `track`, `proposed`, `construction`).
+   - O valor normalizado (em minúsculas) é armazenado no campo `tipoVia` (`string`) da classe `Aresta`.
+
+2. **`oneway` (Sentido de circulação):**
+   - **`"yes"`, `"1"` ou `"true"` (mão única direta):** para uma sequência de vértices $[v_0, v_1, \dots, v_k]$, cria-se apenas a aresta direcionada $(v_i \to v_{i+1})$ para cada segmento consecutivo.
+   - **`"-1"` ou `"reverse"` (mão única reversa):** cria-se apenas a aresta direcionada no sentido oposto à ordem do `LineString`, ou seja, $(v_{i+1} \to v_i)$.
+   - **`"no"`, `"0"`, `"false"` ou ausente (mão dupla):** criam-se duas arestas direcionadas independentes, $(v_i \to v_{i+1})$ e $(v_{i+1} \to v_i)$, exceto quando a feição possuir `highway` igual a `motorway`/`motorway_link` ou `junction` igual a `roundabout`, casos em que o padrão OSM implica sentido único direto.
+
+3. **`maxspeed` (Velocidade máxima):**
+   - O valor textual é higienizado para extrair a parte numérica positiva em km/h (ex.: `"60 km/h"` $\to 60{,}0$; valores expressos em milhas por hora, como `"30 mph"`, são convertidos multiplicando por $1{,}60934$).
+   - Caso a tag esteja ausente, vazia ou contenha valores não numéricos (ex.: `"BR:urban"`, `"signals"`), utiliza-se uma tabela de velocidades padrão urbanas baseada na hierarquia de `highway`, assegurando sempre $v(e) > 0$:
+
+    | Categoria `highway` | Velocidade Padrão (km/h) |
+    | :--- | :---: |
+    | `motorway` | 80 |
+    | `trunk` | 70 |
+    | `primary` | 60 |
+    | `secondary` | 50 |
+    | `tertiary`, `*_link` | 40 |
+    | `residential`, `unclassified` | 30 |
+    | `living_street`, `service` | 20 |
+    | Outros casos válidos | 40 |
+
+4. **`lanes` (Quantidade de faixas):**
+   - Converte-se o valor textual para um inteiro positivo (`int`). Caso contenha valores inválidos, negativos, zero ou esteja ausente, o campo `quantidadeFaixas` da `Aresta` recebe `null` (`int?`), mantendo fidelidade aos dados originais e viabilizando extensões futuras (como penalidades por capacidade de via).
+
+#### Conversão Geométrica (`LineString` para Vértices e Arestas)
+
+Cada `LineString` válido contém uma lista ordenada de coordenadas $[p_0, p_1, \dots, p_k]$ com $k \ge 1$. Durante a transformação para o grafo:
+
+1. **Deduplicação de vértices:** cada par `(latitude, longitude)` é normalizado a uma precisão fixa (ex.: 6 casas decimais, equivalente a ~0,11 m no equador) para gerar uma chave de busca em um dicionário auxiliar. Se a coordenada já existir, reutiliza-se o `Vertice` existente; caso contrário, atribui-se um novo `id` sequencial (`long`) e registra-se o vértice no `Grafo`. Esse mecanismo assegura que cruzamentos entre diferentes `LineString` compartilhem exatamente o mesmo vértice, preservando a conectividade real das interseções.
+2. **Segmentação e cálculo de pesos:** para cada par consecutivo $(v_i, v_{i+1})$, calcula-se a distância geodésica $d(e)$ em metros pela fórmula de Haversine (Seção 4.1) e o tempo teórico $t(e) = \frac{3{,}6 \cdot d(e)}{v(e)}$ em segundos (Seção 2.1).
+3. **Instanciação de arestas:** conforme o sentido resolvido por `oneway`, instanciam-se uma ou duas instâncias de `Aresta(origem, destino, distancia, tempo, velocidadeMaxima, tipoVia, quantidadeFaixas)` e inserem-se no `Grafo`.
 
 ### 1.4 Modelagem UML — Parser (`GeoJsonParser`)
-<!-- Insira o Diagrama de Classes UML do Parser (classe GeoJsonParser, dependências de leitura .geojson, conversores de geometria LineString para pontos/arestas e tratamento de exceções). -->
+
+A arquitetura do módulo de ingestão e parsing foi modelada separando responsabilidades em quatro grupos: **orquestração do parsing**, **leitura/desserialização do arquivo `.geojson`**, **conversão de atributos e geometria** e **tratamento de exceções**.
+
+- **`GeoJsonParser`:** fachada principal responsável por coordenar a leitura do arquivo (ou *stream*) `.geojson`, delegar a desserialização ao `GeoJsonFileReader` e acionar a transformação para devolver um objeto `Grafo` pronto para os algoritmos.
+- **`GeoJsonFileReader` e DTOs (`GeoJsonFeatureCollection`, `GeoJsonFeature`, `GeoJsonGeometry`):** encapsulam a dependência de acesso a disco e desserialização JSON (via `System.Text.Json`), validando a estrutura raiz antes da conversão semântica.
+- **`ConversorAtributos` e `AtributosVia` / `SentidoVia`:** interpretam e normalizam as tags `highway`, `oneway`, `maxspeed` e `lanes`, filtrando vias não trafegáveis e aplicando os *fallbacks* definidos na Seção 1.3.
+- **`ConversorGeometria`:** valida geometrias `LineString` (mínimo de 2 pontos e faixas válidas de latitude $[-90, 90]$ e longitude $[-180, 180]$), calcula distância (Haversine) e tempo teórico entre vértices consecutivos e gera as instâncias de `Aresta`.
+- **`TransformacaoDados`:** extrai os pares `[longitude, latitude]` (invertendo-os para `(latitude, longitude)`), mantém o índice espacial temporário de deduplicação de vértices (`Dictionary<string, Vertice>`), orquestra `ConversorAtributos` e `ConversorGeometria` para cada `GeoJsonFeature` e popula o `Grafo` (Seção 2.3) por meio de `AdicionarVertice` e `AdicionarAresta`.
+- **Hierarquia de Exceções (`GeoJsonParseException`):** erros estruturais críticos (`ArquivoGeoJsonNaoEncontradoException` e `FormatoGeoJsonInvalidoException`) interrompem imediatamente a carga; inconsistências localizadas em uma feição específica (`GeometriaInvalidaException` e `AtributoViarioInvalidoException`) encapsulam o identificador da feição afetada (`featureId`), permitindo o registro em log e o descarte seguro da feição sem comprometer o restante do mapa (ou interrupção imediata em modo estrito).
+
+```mermaid
+classDiagram
+    direction TB
+
+    class GeoJsonParser {
+        -GeoJsonFileReader _leitor
+        -TransformacaoDados _transformador
+        -bool _modoEstrito
+        +GeoJsonParser(modoEstrito: bool)
+        +ParseArquivo(caminhoArquivo: string) Grafo
+        +ParseStream(stream: Stream) Grafo
+    }
+
+    class GeoJsonFileReader {
+        +LerArquivo(caminhoArquivo: string) GeoJsonFeatureCollection
+        +LerStream(stream: Stream) GeoJsonFeatureCollection
+    }
+
+    class GeoJsonFeatureCollection {
+        +string Type
+        +List~GeoJsonFeature~ Features
+    }
+
+    class GeoJsonFeature {
+        +string? Id
+        +string Type
+        +GeoJsonGeometry? Geometry
+        +Dictionary~string, object~ Properties
+    }
+
+    class GeoJsonGeometry {
+        +string Type
+        +double[][] Coordinates
+    }
+
+    class TransformacaoDados {
+        -ConversorAtributos _conversorAtributos
+        -ConversorGeometria _conversorGeometria
+        -Dictionary~string, Vertice~ _indiceVertices
+        -long _proximoIdVertice
+        +ConstruirGrafo(colecao: GeoJsonFeatureCollection, modoEstrito: bool) Grafo
+        -ObterOuCriarVertice(latitude: double, longitude: double, grafo: Grafo) Vertice
+        -GerarChaveCoordenada(latitude: double, longitude: double) string
+    }
+
+    class ConversorAtributos {
+        -Dictionary~string, double~ _velocidadesPadrao
+        -HashSet~string~ _viasPermitidas
+        +ViaTrafegavel(properties: Dictionary~string, object~) bool
+        +Converter(properties: Dictionary~string, object~) AtributosVia
+        +ResolverSentido(properties: Dictionary~string, object~, tipoVia: string) SentidoVia
+        +ResolverVelocidadeMaxima(properties: Dictionary~string, object~, tipoVia: string) double
+        +ResolverQuantidadeFaixas(properties: Dictionary~string, object~) int?
+    }
+
+    class ConversorGeometria {
+        +ValidarLineString(geometria: GeoJsonGeometry?, featureId: string?) void
+        +ConverterSegmentos(vertices: List~Vertice~, atributos: AtributosVia) List~Aresta~
+        +CalcularDistanciaHaversine(origem: Vertice, destino: Vertice) double
+        +CalcularTempoSegundos(distanciaMetros: double, velocidadeKmh: double) double
+    }
+
+    class AtributosVia {
+        +string TipoVia
+        +SentidoVia Sentido
+        +double VelocidadeMaxima
+        +int? QuantidadeFaixas
+    }
+
+    class SentidoVia {
+        <<enumeration>>
+        MaoDupla
+        MaoUnicaDireta
+        MaoUnicaReversa
+    }
+
+    class Grafo {
+        +AdicionarVertice(vertice: Vertice) void
+        +AdicionarAresta(aresta: Aresta) void
+    }
+
+    class Vertice {
+        -long id
+        -double latitude
+        -double longitude
+    }
+
+    class Aresta {
+        -Vertice origem
+        -Vertice destino
+        -double distancia
+        -double tempo
+        -double velocidadeMaxima
+        -string tipoVia
+        -int? quantidadeFaixas
+    }
+
+    class Exception {
+        <<system>>
+    }
+
+    class GeoJsonParseException {
+        <<exception>>
+        +string? FeatureId
+        +GeoJsonParseException(mensagem: string, featureId: string?)
+    }
+
+    class ArquivoGeoJsonNaoEncontradoException {
+        <<exception>>
+        +string CaminhoArquivo
+    }
+
+    class FormatoGeoJsonInvalidoException {
+        <<exception>>
+    }
+
+    class GeometriaInvalidaException {
+        <<exception>>
+        +string? TipoGeometria
+    }
+
+    class AtributoViarioInvalidoException {
+        <<exception>>
+        +string NomeAtributo
+    }
+
+    GeoJsonParser *-- GeoJsonFileReader : utiliza
+    GeoJsonParser *-- TransformacaoDados : delega
+    GeoJsonParser ..> Grafo : retorna
+
+    GeoJsonFileReader ..> GeoJsonFeatureCollection : desserializa
+    GeoJsonFeatureCollection "1" *-- "*" GeoJsonFeature : features
+    GeoJsonFeature "1" *-- "0..1" GeoJsonGeometry : geometry
+
+    TransformacaoDados *-- ConversorAtributos : interpreta tags
+    TransformacaoDados *-- ConversorGeometria : converte LineString
+    TransformacaoDados ..> GeoJsonFeatureCollection : processa
+    TransformacaoDados ..> Grafo : popula
+    TransformacaoDados ..> Vertice : instancia/reutiliza
+    TransformacaoDados ..> Aresta : adiciona
+
+    ConversorAtributos ..> AtributosVia : cria
+    AtributosVia --> SentidoVia : sentido
+    ConversorGeometria ..> GeoJsonGeometry : valida
+    ConversorGeometria ..> AtributosVia : utiliza
+    ConversorGeometria ..> Vertice : recebe
+    ConversorGeometria ..> Aresta : gera
+
+    Exception <|-- GeoJsonParseException
+    GeoJsonParseException <|-- ArquivoGeoJsonNaoEncontradoException
+    GeoJsonParseException <|-- FormatoGeoJsonInvalidoException
+    GeoJsonParseException <|-- GeometriaInvalidaException
+    GeoJsonParseException <|-- AtributoViarioInvalidoException
+
+    GeoJsonFileReader ..> ArquivoGeoJsonNaoEncontradoException : lança
+    GeoJsonFileReader ..> FormatoGeoJsonInvalidoException : lança
+    ConversorGeometria ..> GeometriaInvalidaException : lança
+    ConversorAtributos ..> AtributoViarioInvalidoException : lança
+```
 
 ---
 
