@@ -999,4 +999,337 @@ A medição de `tempoExecucaoMs` deverá seguir a definição da seção 5.2, se
 
 ## 6. Diagrama de Classes Geral do Sistema (Unificado)
 
-<!-- Insira o Diagrama de Classes Geral unificando todas as classes das Tarefas 1 a 5 (Leaflet.js Frontend, RouteApiController, GeoJsonParser, SpatialNearestNodeFinder, Grafo, ListaDeAdjacencia, Vertice, Aresta, BfsDfsConectividade, DijkstraSolver, BellmanFordSolver, VrpTspOptimizer, RouteResultDTO, MetricsDTO). -->
+Como as Seções 1 a 5 foram redigidas de forma paralela por integrantes diferentes, algumas estruturas receberam nomenclaturas ou assinaturas distintas ao longo do planejamento (como `Controller` vs. `RouteApiController`, `Vertice` de domínio vs. `Vertice` do contrato REST, além de variações entre convenções C# e Java). O diagrama abaixo consolida todas as camadas do sistema em uma visão UML única, adotando nomenclatura C# padronizada (PascalCase, em português sem acentos sempre que conciso, e termos em inglês quando mais diretos) e separando explicitamente entidades de domínio e DTOs da API.
+
+### 6.1 Convenções de Unificação Adotadas
+
+| Elemento Unificado | Nomes Originais no Documento | Decisão de Modelagem |
+| :--- | :--- | :--- |
+| `RouteApiController` | `RouteApiController` (4.2, 5.4), `Controller` (4.4) | Padronizado como `RouteApiController` exposto via ASP.NET Core. |
+| `Vertice` / `VerticeDTO` | `Vertice` (2.3, 3.4) vs. `Vertice` (4.3, `main.tsp`) | `Vertice` representa a entidade de domínio (`Id`, `Latitude`, `Longitude`); `VerticeDTO` representa o contrato JSON (`Id`, `Coordenadas`). |
+| `Grafo` / `ListaAdjacencia` | `Grafo` + `ListaDeAdjacencia` (2.3) vs. `Grafo` simplificado (3.4) | Adota a estrutura completa da Seção 2.3 (`Dictionary<long, Vertice>`, `ListaAdjacencia`, `TipoPeso`) acrescida de `Reverso()` (3.4). |
+| `MotorAlgoritmos` / `IAlgoritmo` | `MotorDeAlgoritmos` / `Algoritmo` (3.4) | Padronizado com prefixo de interface `IAlgoritmo` e acoplamento a `ColetorMetricas` (5.2). |
+| `Dijkstra`, `BellmanFord`, `BFS`, `DFS`, `VizinhoMaisProximo`, `RoteadorVRP` | Mesmos nomes na 3.4; `DijkstraSolver`, `BfsDfsConectividade`, `VrpTspOptimizer` (esboço da Seção 6) | Mantidos os nomes curtos e diretos da Seção 3.4 implementando `IAlgoritmo`. |
+| `RotaCalculadaDTO`, `RotaInvalidaDTO`, `InfoMapaDTO`, `MetricasDTO` | `RotaCalculada`, `RotaInvalida`, `InformacoesMapa`, `Metricas` (4.3/4.4) | Sufixo `DTO` adicionado para distinguir objetos de transporte HTTP das classes de domínio. |
+
+### 6.2 Visão UML Geral (Todas as Camadas)
+
+```mermaid
+classDiagram
+    direction TB
+
+    namespace Frontend {
+        class LeafletFrontend {
+            -string apiBaseUrl
+            -Map mapaLeaflet
+            +InicializarMapa() void
+            +CapturarClique(lat: double, lng: double) Coordenadas
+            +DesenharRota(caminho: List~Coordenadas~) void
+            +ExibirMetricas(metricas: MetricasDTO) void
+        }
+    }
+
+    namespace API_e_DTOs {
+        class RouteApiController {
+            -NearestNodeFinder _nearestFinder
+            -MotorAlgoritmos _motor
+            -Grafo _grafo
+            +CalcularRota(pontos: List~Coordenadas~) RotaCalculadaDTO | RotaInvalidaDTO
+            +ObterInfoMapa() InfoMapaDTO
+            +NoMaisProximo(coordenada: Coordenadas) VerticeDTO
+        }
+
+        class Coordenadas {
+            +double Longitude
+            +double Latitude
+        }
+
+        class VerticeDTO {
+            +long Id
+            +Coordenadas Coordenadas
+        }
+
+        class RotaCalculadaDTO {
+            +int StatusCode
+            +bool Sucesso
+            +bool Conectado
+            +double DistanciaTotalMetros
+            +double TempoTotalSegundos
+            +List~Coordenadas~ Caminho
+            +MetricasDTO Metricas
+        }
+
+        class RotaInvalidaDTO {
+            +int StatusCode
+            +bool Sucesso
+            +bool Conectado
+            +string Mensagem
+        }
+
+        class InfoMapaDTO {
+            +int StatusCode
+            +long TotalVertices
+            +long TotalArestas
+            +BoundingBox BoundingBox
+        }
+
+        class BoundingBox {
+            +double MinLat
+            +double MaxLat
+            +double MinLong
+            +double MaxLong
+        }
+
+        class MetricasDTO {
+            +double TempoExecucaoMs
+            +long VerticesVisitados
+            +long ArestasExploradas
+            +double MemoriaEstimadaKB
+        }
+    }
+
+    namespace Geoprocessamento {
+        class NearestNodeFinder {
+            -ChunkLoader _chunkLoader
+            +FindNearest(coordenada: Coordenadas) Vertice
+            +CalcularDistanciaHaversine(u: Coordenadas, v: Coordenadas) double
+        }
+
+        class ChunkLoader {
+            -GeoJsonParser _parser
+            +EnsureLoaded(coordenada: Coordenadas) void
+            +ObterVerticesCandidatos(coordenada: Coordenadas) List~Vertice~
+        }
+    }
+
+    namespace Parser_GeoJSON {
+        class GeoJsonParser {
+            -GeoJsonReader _leitor
+            -TransformacaoDados _transformador
+            -bool _modoEstrito
+            +ParseArquivo(caminho: string) Grafo
+            +ParseStream(stream: Stream) Grafo
+        }
+
+        class GeoJsonReader {
+            +LerArquivo(caminho: string) GeoJsonFeatureCollection
+            +LerStream(stream: Stream) GeoJsonFeatureCollection
+        }
+
+        class GeoJsonFeatureCollection {
+            +string Type
+            +List~GeoJsonFeature~ Features
+        }
+
+        class TransformacaoDados {
+            -ConversorAtributos _conversorAtributos
+            -ConversorGeometria _conversorGeometria
+            -Dictionary~string, Vertice~ _indiceVertices
+            +ConstruirGrafo(colecao: GeoJsonFeatureCollection, modoEstrito: bool) Grafo
+        }
+
+        class ConversorAtributos {
+            +ViaTrafegavel(properties: Dictionary~string, object~) bool
+            +Converter(properties: Dictionary~string, object~) AtributosVia
+        }
+
+        class ConversorGeometria {
+            +ValidarLineString(geometria: object, featureId: string?) void
+            +ConverterSegmentos(vertices: List~Vertice~, atributos: AtributosVia) List~Aresta~
+            +CalcularDistanciaHaversine(origem: Vertice, destino: Vertice) double
+            +CalcularTempoSegundos(distanciaMetros: double, velocidadeKmh: double) double
+        }
+
+        class AtributosVia {
+            +string TipoVia
+            +SentidoVia Sentido
+            +double VelocidadeMaxima
+            +int? QuantidadeFaixas
+        }
+
+        class SentidoVia {
+            <<enumeration>>
+            MaoDupla
+            MaoUnicaDireta
+            MaoUnicaReversa
+        }
+
+        class GeoJsonParseException {
+            <<exception>>
+            +string? FeatureId
+        }
+    }
+
+    namespace Dominio_Grafo {
+        class Grafo {
+            -Dictionary~long, Vertice~ _vertices
+            -ListaAdjacencia _listaAdjacencia
+            +AdicionarVertice(vertice: Vertice) void
+            +AdicionarAresta(aresta: Aresta) void
+            +ObterVertice(id: long) Vertice?
+            +ObterVertices() List~Vertice~
+            +ObterArestas() List~Aresta~
+            +ObterVizinhos(id: long) List~Aresta~
+            +Reverso() Grafo
+        }
+
+        class ListaAdjacencia {
+            -Dictionary~long, List~Aresta~~ _adjacencias
+            +AdicionarVertice(id: long) void
+            +AdicionarAresta(aresta: Aresta) void
+            +ObterVizinhos(id: long) List~Aresta~
+        }
+
+        class Vertice {
+            +long Id
+            +double Latitude
+            +double Longitude
+        }
+
+        class POI {
+            +string Nome
+            +int Demanda
+        }
+
+        class Aresta {
+            +Vertice Origem
+            +Vertice Destino
+            +double Distancia
+            +double Tempo
+            +double VelocidadeMaxima
+            +string TipoVia
+            +int? QuantidadeFaixas
+            +GetPeso(tipo: TipoPeso) double
+        }
+
+        class TipoPeso {
+            <<enumeration>>
+            Distancia
+            Tempo
+        }
+    }
+
+    namespace Motor_Algoritmos {
+        class MotorAlgoritmos {
+            -Dictionary~string, IAlgoritmo~ _algoritmos
+            -ColetorMetricas _coletor
+            +Executar(nome: string, grafo: Grafo, origem: Vertice, peso: TipoPeso) ResultadoBase
+            +MatrizDistancias(grafo: Grafo, pois: List~POI~, peso: TipoPeso) double[][]
+        }
+
+        class IAlgoritmo {
+            <<interface>>
+            +Executar(grafo: Grafo, origem: Vertice, peso: TipoPeso) ResultadoBase
+        }
+
+        class Dijkstra
+        class BellmanFord
+        class BFS
+        class DFS
+        class VizinhoMaisProximo
+        class RoteadorVRP {
+            -int _numVeiculos
+            -int _capacidade
+        }
+
+        class ColetorMetricas {
+            -Stopwatch _cronometro
+            +long VerticesVisitados
+            +long ArestasExploradas
+            +Iniciar() void
+            +Finalizar() MetricasDTO
+        }
+
+        class ResultadoBase {
+            <<abstract>>
+            +MetricasDTO Metricas
+        }
+
+        class ResultadoCaminho {
+            +Dictionary~long, double~ Dist
+            +Dictionary~long, long~ Pred
+            +bool CicloNegativo
+            +CaminhoAte(destinoId: long) List~Vertice~
+        }
+
+        class ResultadoConectividade {
+            +Dictionary~long, bool~ Visitado
+            +int NumComponentes
+            +EhConexo() bool
+        }
+
+        class ResultadoRota {
+            +List~List~POI~~ Rotas
+            +double CustoTotal
+        }
+    }
+
+    %% Frontend <-> API
+    LeafletFrontend ..> RouteApiController : HTTP/JSON
+    LeafletFrontend ..> Coordenadas : envia/recebe
+
+    %% Controller <-> Servicos e DTOs
+    RouteApiController --> NearestNodeFinder : usa
+    RouteApiController --> MotorAlgoritmos : aciona
+    RouteApiController --> Grafo : consulta
+    RouteApiController ..> RotaCalculadaDTO : retorna 200
+    RouteApiController ..> RotaInvalidaDTO : retorna 400
+    RouteApiController ..> InfoMapaDTO : retorna 200
+    RouteApiController ..> VerticeDTO : retorna 200
+
+    VerticeDTO *-- Coordenadas
+    RotaCalculadaDTO *-- Coordenadas : caminho
+    RotaCalculadaDTO *-- MetricasDTO
+    InfoMapaDTO *-- BoundingBox
+
+    %% Geoprocessamento
+    NearestNodeFinder *-- ChunkLoader : _chunkLoader
+    NearestNodeFinder ..> Vertice : retorna
+    ChunkLoader *-- GeoJsonParser : carrega mapa
+    ChunkLoader ..> Vertice : consulta
+
+    %% Parser GeoJSON
+    GeoJsonParser *-- GeoJsonReader
+    GeoJsonParser *-- TransformacaoDados
+    GeoJsonParser ..> Grafo : constroi
+    GeoJsonReader ..> GeoJsonFeatureCollection : desserializa
+    GeoJsonReader ..> GeoJsonParseException : lanca
+    TransformacaoDados *-- ConversorAtributos
+    TransformacaoDados *-- ConversorGeometria
+    TransformacaoDados ..> Grafo : popula
+    ConversorAtributos ..> AtributosVia : cria
+    ConversorAtributos ..> GeoJsonParseException : lanca
+    ConversorGeometria ..> GeoJsonParseException : lanca
+    ConversorGeometria ..> Aresta : instancia
+    AtributosVia --> SentidoVia
+
+    %% Dominio do Grafo
+    Grafo "1" *-- "0..*" Vertice : vertices
+    Grafo "1" *-- "1" ListaAdjacencia : adjacencias
+    ListaAdjacencia "1" *-- "0..*" Aresta : arestas
+    Aresta "0..*" --> "1" Vertice : origem
+    Aresta "0..*" --> "1" Vertice : destino
+    Aresta ..> TipoPeso : GetPeso
+    Vertice <|-- POI
+
+    %% Motor de Algoritmos
+    MotorAlgoritmos o-- IAlgoritmo : estrategias
+    MotorAlgoritmos *-- ColetorMetricas
+    ColetorMetricas ..> MetricasDTO : gera
+    IAlgoritmo <|.. Dijkstra
+    IAlgoritmo <|.. BellmanFord
+    IAlgoritmo <|.. BFS
+    IAlgoritmo <|.. DFS
+    IAlgoritmo <|.. VizinhoMaisProximo
+    IAlgoritmo <|.. RoteadorVRP
+    VizinhoMaisProximo ..> Dijkstra : matriz de distancias
+    RoteadorVRP ..> VizinhoMaisProximo : roteiriza grupos
+
+    IAlgoritmo ..> Grafo : percorre
+    IAlgoritmo ..> TipoPeso : seleciona custo
+    IAlgoritmo ..> ResultadoBase : produz
+    ResultadoBase <|-- ResultadoCaminho
+    ResultadoBase <|-- ResultadoConectividade
+    ResultadoBase <|-- ResultadoRota
+    ResultadoBase *-- MetricasDTO
+```
