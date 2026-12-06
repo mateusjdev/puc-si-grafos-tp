@@ -43,9 +43,13 @@ namespace Calculon.Algoritmos
             double custoTotal = 0.0;
             long atual = origem;
 
+            // rotaViavel fica falso quando não há mais POI alcançável a partir do
+            // ponto atual — aí a rota não pode ser completada.
+            bool rotaViavel = true;
+
             // A cada passo, um Dijkstra a partir do ponto atual dá a distância a
             // todos os POIs restantes; escolhemos o mais próximo (escolha gulosa).
-            while (naoVisitados.Count > 0)
+            while (rotaViavel && naoVisitados.Count > 0)
             {
                 var r = (ResultadoCaminhoMinimo)new DijkstraSolver(tipoPeso)
                     .Executar(g, atual);
@@ -63,22 +67,24 @@ namespace Calculon.Algoritmos
                     }
                 }
 
-                // Nenhum dos POIs restantes é alcançável a partir do ponto atual:
-                // a rota não pode ser completada; registra custo infinito.
                 if (proximo == -1)
                 {
+                    // Nenhum dos POIs restantes é alcançável a partir do ponto
+                    // atual: registra custo infinito e encerra a busca.
                     custoTotal = double.PositiveInfinity;
                     foreach (long poi in naoVisitados)
                     {
                         ordem.Add(poi);
                     }
-                    break;
+                    rotaViavel = false;
                 }
-
-                custoTotal += menor;
-                ordem.Add(proximo);
-                naoVisitados.Remove(proximo);
-                atual = proximo;
+                else
+                {
+                    custoTotal += menor;
+                    ordem.Add(proximo);
+                    naoVisitados.Remove(proximo);
+                    atual = proximo;
+                }
             }
 
             // Fecha o circuito voltando ao ponto de partida, se solicitado.
