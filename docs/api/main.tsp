@@ -12,45 +12,49 @@ model Coordenadas {
     latitude: double;
 }
 
-model Vertice {
+model VerticeDTO {
     id: int64;
     coordenadas: Coordenadas;
 }
 
-model RotaCalculada {
+model MetricasDTO {
+    tempoExecucaoMs: double;
+    verticesVisitados: long;
+    arestasExploradas: long;
+    memoriaEstimadaKB: double;
+}
+
+model RotaCalculadaDTO {
     @statusCode statusCode: 200;
     sucesso: true;
     conectado: true;
     distanciaTotalMetros: double;
     tempoTotalSegundos: double;
     caminho: Coordenadas[];
-    metricas: {
-        tempoExecucaoMs: double;
-        verticesVisitados: long;
-        arestasExploradas: long;
-        memoriaEstimadaKB: double;
-    };
+    metricas: MetricasDTO;
 }
 
-model RotaInvalida {
+model RotaInvalidaDTO {
     @statusCode statusCode: 400;
     sucesso: false;
     conectado: false;
     mensagem: "Origem e destino estão em componentes desconectados do mapa urbano.";
 }
 
+model BoundingBox {
+    minLat: double;
+    maxLat: double;
+    minLong: double;
+    maxLong: double;
+}
+
 // Utilidade no Front: O Leaflet usa a `boundingBox` para ajustar o zoom e centralizar o mapa automaticamente (`map.fitBounds()`) na área da cidade carregada.
 
-model InformacoesMapa {
+model InfoMapaDTO {
     @statusCode statusCode: 200;
     totalVertices: long;
     totalArestas: long;
-    boundingBox: {
-        minLat: double;
-        maxLat: double;
-        minLong: double;
-        maxLong: double;
-    };
+    boundingBox: BoundingBox;
 }
 
 // TODO: ListarPOIs()
@@ -60,13 +64,13 @@ interface Mapa {
     // TODO: Algoritmo
     @post
     @route("/calcular-rota")
-    Calcular(@body coordenadas: Coordenadas[]): RotaCalculada | RotaInvalida;
+    CalcularRota(@body pontos: Coordenadas[]): RotaCalculadaDTO | RotaInvalidaDTO;
 
     @get
     @route("/obter-info-mapa")
-    ObterInformacoesMapa(): InformacoesMapa;
+    ObterInfoMapa(): InfoMapaDTO;
 
     @get
-    @route("no-mais-proximo")
-    NoMaisProximo(@query coordenadas: Coordenadas): Vertice;
+    @route("/no-mais-proximo")
+    NoMaisProximo(@query coordenada: Coordenadas): VerticeDTO;
 }

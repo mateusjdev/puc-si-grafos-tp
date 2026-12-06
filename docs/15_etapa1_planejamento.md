@@ -118,8 +118,8 @@ Cada `LineString` válido contém uma lista ordenada de coordenadas $[p_0, p_1, 
 
 A arquitetura do módulo de ingestão e parsing foi modelada separando responsabilidades em quatro grupos: **orquestração do parsing**, **leitura/desserialização do arquivo `.geojson`**, **conversão de atributos e geometria** e **tratamento de exceções**.
 
-- **`GeoJsonParser`:** fachada principal responsável por coordenar a leitura do arquivo (ou *stream*) `.geojson`, delegar a desserialização ao `GeoJsonFileReader` e acionar a transformação para devolver um objeto `Grafo` pronto para os algoritmos.
-- **`GeoJsonFileReader` e DTOs (`GeoJsonFeatureCollection`, `GeoJsonFeature`, `GeoJsonGeometry`):** encapsulam a dependência de acesso a disco e desserialização JSON (via `System.Text.Json`), validando a estrutura raiz antes da conversão semântica.
+- **`GeoJsonParser`:** fachada principal responsável por coordenar a leitura do arquivo (ou *stream*) `.geojson`, delegar a desserialização ao `GeoJsonReader` e acionar a transformação para devolver um objeto `Grafo` pronto para os algoritmos.
+- **`GeoJsonReader` e DTOs (`GeoJsonFeatureCollection`, `GeoJsonFeature`, `GeoJsonGeometry`):** encapsulam a dependência de acesso a disco e desserialização JSON (via `System.Text.Json`), validando a estrutura raiz antes da conversão semântica.
 - **`ConversorAtributos` e `AtributosVia` / `SentidoVia`:** interpretam e normalizam as tags `highway`, `oneway`, `maxspeed` e `lanes`, filtrando vias não trafegáveis e aplicando os *fallbacks* definidos na Seção 1.3.
 - **`ConversorGeometria`:** valida geometrias `LineString` (mínimo de 2 pontos e faixas válidas de latitude $[-90, 90]$ e longitude $[-180, 180]$), calcula distância (Haversine) e tempo teórico entre vértices consecutivos e gera as instâncias de `Aresta`.
 - **`TransformacaoDados`:** extrai os pares `[longitude, latitude]` (invertendo-os para `(latitude, longitude)`), mantém o índice espacial temporário de deduplicação de vértices (`Dictionary<string, Vertice>`), orquestra `ConversorAtributos` e `ConversorGeometria` para cada `GeoJsonFeature` e popula o `Grafo` (Seção 2.3) por meio de `AdicionarVertice` e `AdicionarAresta`.
@@ -130,7 +130,7 @@ classDiagram
     direction TB
 
     class GeoJsonParser {
-        -GeoJsonFileReader _leitor
+        -GeoJsonReader _leitor
         -TransformacaoDados _transformador
         -bool _modoEstrito
         +GeoJsonParser(modoEstrito: bool)
@@ -138,7 +138,7 @@ classDiagram
         +ParseStream(stream: Stream) Grafo
     }
 
-    class GeoJsonFileReader {
+    class GeoJsonReader {
         +LerArquivo(caminhoArquivo: string) GeoJsonFeatureCollection
         +LerStream(stream: Stream) GeoJsonFeatureCollection
     }
@@ -251,11 +251,11 @@ classDiagram
         +string NomeAtributo
     }
 
-    GeoJsonParser *-- GeoJsonFileReader : utiliza
+    GeoJsonParser *-- GeoJsonReader : utiliza
     GeoJsonParser *-- TransformacaoDados : delega
     GeoJsonParser ..> Grafo : retorna
 
-    GeoJsonFileReader ..> GeoJsonFeatureCollection : desserializa
+    GeoJsonReader ..> GeoJsonFeatureCollection : desserializa
     GeoJsonFeatureCollection "1" *-- "*" GeoJsonFeature : features
     GeoJsonFeature "1" *-- "0..1" GeoJsonGeometry : geometry
 
@@ -279,8 +279,8 @@ classDiagram
     GeoJsonParseException <|-- GeometriaInvalidaException
     GeoJsonParseException <|-- AtributoViarioInvalidoException
 
-    GeoJsonFileReader ..> ArquivoGeoJsonNaoEncontradoException : lança
-    GeoJsonFileReader ..> FormatoGeoJsonInvalidoException : lança
+    GeoJsonReader ..> ArquivoGeoJsonNaoEncontradoException : lança
+    GeoJsonReader ..> FormatoGeoJsonInvalidoException : lança
     ConversorGeometria ..> GeometriaInvalidaException : lança
     ConversorAtributos ..> AtributoViarioInvalidoException : lança
 ```
@@ -382,7 +382,7 @@ Portanto, a utilização da lista de adjacência proporciona maior eficiência n
 
 A estrutura do grafo foi modelada utilizando os princípios da programação orientada a objetos, buscando separar as responsabilidades de representação, armazenamento e manipulação dos elementos da malha viária.
 
-A modelagem é composta pelas classes Grafo, Vertice, Aresta e ListaDeAdjacencia, além da enumeração TipoPeso.
+A modelagem é composta pelas classes `Grafo`, `Vertice`, `Aresta` e `ListaAdjacencia`, além da enumeração `TipoPeso`.
 
 A classe Grafo é responsável pelo gerenciamento dos vértices e das arestas, disponibilizando métodos de inserção e consulta que serão utilizados pelos demais componentes do sistema. Os vértices serão armazenados em um dicionário que associa seus identificadores aos respectivos objetos.
 
@@ -390,11 +390,11 @@ A classe Vertice representa um ponto geográfico da malha viária, armazenando s
 
 A classe Aresta representa um trecho direcionado de uma via, contendo referências aos vértices de origem e destino, os pesos de distância e tempo e as informações complementares da via. Essa classe disponibiliza o método GetPeso, responsável por retornar o peso correspondente ao critério de otimização selecionado por meio da enumeração TipoPeso.
 
-A classe ListaDeAdjacencia é responsável pelo armazenamento das conexões do grafo, utilizando um dicionário que associa o identificador de cada vértice a uma lista de suas arestas de saída. Essa organização permite consultar diretamente as conexões existentes de determinado vértice.
+A classe `ListaAdjacencia` é responsável pelo armazenamento das conexões do grafo, utilizando um dicionário que associa o identificador de cada vértice a uma lista de suas arestas de saída. Essa organização permite consultar diretamente as conexões existentes de determinado vértice.
 
 A enumeração TipoPeso define os dois critérios de otimização disponíveis no sistema: distância e tempo. Sua utilização permite que os algoritmos de caminho mínimo sejam executados com diferentes pesos sem a necessidade de alterar suas implementações.
 
-Quanto aos relacionamentos, a classe Grafo possui uma relação de composição com as classes Vertice e ListaDeAdjacencia. A classe ListaDeAdjacencia, por sua vez, possui uma relação de composição com a classe Aresta. Cada aresta estabelece duas associações com a classe Vertice, representando sua origem e seu destino.
+Quanto aos relacionamentos, a classe `Grafo` possui uma relação de composição com as classes `Vertice` e `ListaAdjacencia`. A classe `ListaAdjacencia`, por sua vez, possui uma relação de composição com a classe `Aresta`. Cada aresta estabelece duas associações com a classe `Vertice`, representando sua origem e seu destino.
 
 A separação dessas responsabilidades favorece a organização, a manutenção e a reutilização do código, permitindo que os algoritmos utilizem a estrutura do grafo sem depender diretamente dos detalhes de armazenamento.
 
@@ -567,27 +567,28 @@ Essa heurística custa $O(n^2)$, mas pode gerar rotas piores que a ótima.
 
 ### 3.4 Modelagem UML — Motor de Algoritmos
 
-O motor de algoritmos adota o padrão **Strategy**: a interface `Algoritmo` define o contrato `executar(g, s)`, e cada estratégia o implementa. O `MotorDeAlgoritmos` agrega as estratégias disponíveis e as seleciona por nome, além de montar a **matriz de distâncias** entre POIs (reutilizada pela seção 3.3).
+O motor de algoritmos adota o padrão **Strategy**: a interface `IAlgoritmo` define o contrato `Executar(grafo, origem, peso)`, e cada estratégia o implementa. O `MotorAlgoritmos` agrega as estratégias disponíveis e as seleciona por nome, além de montar a **matriz de distâncias** entre POIs (reutilizada pela seção 3.3).
 
 - **Caminho mínimo (seção 3.1):** `Dijkstra` e `BellmanFord`.
 - **Conectividade (seção 3.2):** `BFS` e `DFS`.
 - **Múltiplos POIs (seção 3.3):** `VizinhoMaisProximo` (TSP) e `RoteadorVRP` (VRP/CVRP), sendo que o `VizinhoMaisProximo` depende do `Dijkstra` para obter a matriz de distâncias.
 
-Cada execução devolve um `Resultado` (classe abstrata) especializado conforme o algoritmo: `ResultadoCaminhoMinimo`, `ResultadoConectividade` ou `ResultadoRota`. As entidades `Grafo`, `Vertice`, `Aresta` e `POI` são as estruturas da Tarefa 2, sobre as quais os algoritmos operam.
+Cada execução devolve um `ResultadoBase` (classe abstrata) especializado conforme o algoritmo: `ResultadoCaminho`, `ResultadoConectividade` ou `ResultadoRota`. As entidades `Grafo`, `Vertice`, `Aresta`, `TipoPeso` e `POI` são as estruturas da Tarefa 2, sobre as quais os algoritmos operam.
 
 ```mermaid
 classDiagram
     direction TB
 
-    class MotorDeAlgoritmos {
-        -Map~String, Algoritmo~ algoritmos
-        +executar(nome, g, s) Resultado
-        +matrizDistancias(g, pois) double[][]
+    class MotorAlgoritmos {
+        -Dictionary~string, IAlgoritmo~ _algoritmos
+        -ColetorMetricas _coletor
+        +Executar(nome: string, grafo: Grafo, origem: Vertice, peso: TipoPeso) ResultadoBase
+        +MatrizDistancias(grafo: Grafo, pois: List~POI~, peso: TipoPeso) double[][]
     }
 
-    class Algoritmo {
+    class IAlgoritmo {
         <<interface>>
-        +executar(g: Grafo, s: Vertice) Resultado
+        +Executar(grafo: Grafo, origem: Vertice, peso: TipoPeso) ResultadoBase
     }
 
     class Dijkstra
@@ -596,91 +597,102 @@ classDiagram
     class DFS
     class VizinhoMaisProximo
     class RoteadorVRP {
-        -int numVeiculos
-        -int capacidade
+        -int _numVeiculos
+        -int _capacidade
     }
 
     class Grafo {
-        -List~Vertice~ vertices
-        -Map~Vertice, List~Aresta~~ adjacencia
-        -bool direcionado
-        +adicionarVertice(v)
-        +adicionarAresta(a)
-        +vizinhos(v) List~Aresta~
-        +reverso() Grafo
+        -Dictionary~long, Vertice~ _vertices
+        -ListaAdjacencia _listaAdjacencia
+        +AdicionarVertice(vertice: Vertice) void
+        +AdicionarAresta(aresta: Aresta) void
+        +ObterVizinhos(id: long) List~Aresta~
+        +Reverso() Grafo
     }
 
     class Vertice {
-        -int id
-        -String nome
+        +long Id
+        +double Latitude
+        +double Longitude
     }
 
     class Aresta {
-        -Vertice origem
-        -Vertice destino
-        -double peso
+        +Vertice Origem
+        +Vertice Destino
+        +double Distancia
+        +double Tempo
+        +GetPeso(tipo: TipoPeso) double
+    }
+
+    class TipoPeso {
+        <<enumeration>>
+        Distancia
+        Tempo
     }
 
     class POI {
-        -double latitude
-        -double longitude
-        -int demanda
+        +string Nome
+        +int Demanda
     }
 
-    class Resultado {
+    class ResultadoBase {
         <<abstract>>
+        +MetricasDTO Metricas
     }
 
-    class ResultadoCaminhoMinimo {
-        -Map~Vertice, double~ dist
-        -Map~Vertice, Vertice~ pred
-        -bool cicloNegativo
-        +caminhoAte(v) List~Vertice~
+    class ResultadoCaminho {
+        +Dictionary~long, double~ Dist
+        +Dictionary~long, long~ Pred
+        +bool CicloNegativo
+        +CaminhoAte(destinoId: long) List~Vertice~
     }
 
     class ResultadoConectividade {
-        -Map~Vertice, bool~ visitado
-        -int numComponentes
-        +ehConexo() bool
+        +Dictionary~long, bool~ Visitado
+        +int NumComponentes
+        +EhConexo() bool
     }
 
     class ResultadoRota {
-        -List~List~POI~~ rotas
-        -double custoTotal
+        +List~List~POI~~ Rotas
+        +double CustoTotal
     }
 
-    MotorDeAlgoritmos o-- Algoritmo : algoritmos
+    MotorAlgoritmos o-- IAlgoritmo : estrategias
 
-    Algoritmo <|.. Dijkstra
-    Algoritmo <|.. BellmanFord
-    Algoritmo <|.. BFS
-    Algoritmo <|.. DFS
-    Algoritmo <|.. VizinhoMaisProximo
-    Algoritmo <|.. RoteadorVRP
+    IAlgoritmo <|.. Dijkstra
+    IAlgoritmo <|.. BellmanFord
+    IAlgoritmo <|.. BFS
+    IAlgoritmo <|.. DFS
+    IAlgoritmo <|.. VizinhoMaisProximo
+    IAlgoritmo <|.. RoteadorVRP
 
-    Algoritmo ..> Grafo : usa
-    Algoritmo ..> Resultado : cria
-    VizinhoMaisProximo ..> Dijkstra : matriz de distâncias
+    IAlgoritmo ..> Grafo : usa
+    IAlgoritmo ..> TipoPeso : seleciona custo
+    IAlgoritmo ..> ResultadoBase : cria
+    VizinhoMaisProximo ..> Dijkstra : matriz de distancias
+    RoteadorVRP ..> VizinhoMaisProximo : roteiriza grupos
 
     Grafo "1" *-- "*" Vertice
     Grafo "1" *-- "*" Aresta
     Aresta "*" --> "2" Vertice
+    Aresta ..> TipoPeso : GetPeso
     Vertice <|-- POI
 
-    Resultado <|-- ResultadoCaminhoMinimo
-    Resultado <|-- ResultadoConectividade
-    Resultado <|-- ResultadoRota
+    ResultadoBase <|-- ResultadoCaminho
+    ResultadoBase <|-- ResultadoConectividade
+    ResultadoBase <|-- ResultadoRota
 ```
 
 ## 4. Geoprocessamento, Arquitetura de Comunicação e API (Tarefa 4)
 
 ### 4.1 Função Espacial de Proximidade (*Snap to Nearest Node*)
 
-Quando o usuário interage com o mapa clicando em um ponto arbitrário, o par `(longitude, latitude)` capturado raramente coincide com as coordenadas exatas de uma interseção cadastrada na malha viária. Para converter uma coordenada geográfica qualquer em um vértice válido do grafo (*Snap to Nearest Node*), o sistema utiliza o componente `SpatialNearestNodeFinder` apoiado pelo `ChunkLoader`.
+Quando o usuário interage com o mapa clicando em um ponto arbitrário, o par `(longitude, latitude)` capturado raramente coincide com as coordenadas exatas de uma interseção cadastrada na malha viária. Para converter uma coordenada geográfica qualquer em um vértice válido do grafo (*Snap to Nearest Node*), o sistema utiliza o componente `NearestNodeFinder` apoiado pelo `ChunkLoader`.
 
 #### Estratégia de Carregamento Espacial (`ChunkLoader`)
 
-Para evitar varreduras desnecessárias ou carregamento integral de áreas fora da região consultada, o `SpatialNearestNodeFinder` mantém uma referência privada ao `ChunkLoader`:
+Para evitar varreduras desnecessárias ou carregamento integral de áreas fora da região consultada, o `NearestNodeFinder` mantém uma referência privada ao `ChunkLoader`:
 
 1. A requisição recebe um objeto `Coordenadas` contendo `longitude` e `latitude` (`double`).
 2. Antes da busca, é invocado `ChunkLoader.EnsureLoaded(coordenada)` para garantir que o bloco (*chunk*) espacial correspondente àquela região geográfica esteja carregado em memória.
@@ -715,7 +727,7 @@ A arquitetura da aplicação segue o modelo cliente-servidor desacoplado via HTT
 
 - **Backend (C# / ASP.NET Core Web API):**
   - Executa como uma aplicação console em C# hospedando uma API REST.
-  - Responsável por manter os dados carregados sob demanda (`ChunkLoader`), executar a função de proximidade espacial (`SpatialNearestNodeFinder`) e acionar o motor de conectividade e roteamento para responder às requisições REST.
+  - Responsável por manter os dados carregados sob demanda (`ChunkLoader`), executar a função de proximidade espacial (`NearestNodeFinder`) e acionar o motor de conectividade e roteamento para responder às requisições REST.
 - **Frontend (Leaflet.js + HTML/CSS/JavaScript):**
   - Consome os endpoints da API via `fetch` assíncrono sobre HTTP/JSON.
   - Na inicialização, consulta `GET /obter-info-mapa` e utiliza o objeto `boundingBox` (`minLat`, `maxLat`, `minLong`, `maxLong`) para ajustar automaticamente o zoom e centralizar a câmera do mapa (`map.fitBounds()`) na área da cidade carregada.
@@ -727,9 +739,9 @@ A arquitetura da aplicação segue o modelo cliente-servidor desacoplado via HTT
 |   Frontend Web       | <=====================> |   Backend C# (API)               |
 |   (Leaflet.js)       |                         |   RouteApiController             |
 |                      |   GET /obter-info-mapa  |     |                            |
-| - map.fitBounds()    |   GET /no-mais-proximo  |     +-> SpatialNearestNodeFinder |
+| - map.fitBounds()    |   GET /no-mais-proximo  |     +-> NearestNodeFinder        |
 | - Captura de cliques |   POST /calcular-rota   |     |     +-> ChunkLoader        |
-| - L.polyline (rota)  |                         |     +-> Motor de Roteamento      |
+| - L.polyline (rota)  |                         |     +-> MotorAlgoritmos          |
 +----------------------+                         +----------------------------------+
 ```
 
@@ -750,7 +762,7 @@ Calcula a rota otimizada passando pela sequência de coordenadas fornecida (2 ou
 ]
 ```
 
-- **Resposta `200 OK` (`RotaCalculada`):**
+- **Resposta `200 OK` (`RotaCalculadaDTO`):**
 
 ```json
 {
@@ -772,7 +784,7 @@ Calcula a rota otimizada passando pela sequência de coordenadas fornecida (2 ou
 }
 ```
 
-- **Resposta `400 Bad Request` (`RotaInvalida`):** retornado quando origem e destino pertencem a componentes desconectados da malha viária.
+- **Resposta `400 Bad Request` (`RotaInvalidaDTO`):** retornado quando origem e destino pertencem a componentes desconectados da malha viária.
 
 ```json
 {
@@ -787,7 +799,7 @@ Calcula a rota otimizada passando pela sequência de coordenadas fornecida (2 ou
 Retorna estatísticas gerais da malha carregada e os limites geográficos (*bounding box*) para enquadramento inicial do mapa no Leaflet.js.
 
 - **Parâmetros:** nenhum.
-- **Resposta `200 OK` (`InformacoesMapa`):**
+- **Resposta `200 OK` (`InfoMapaDTO`):**
 
 ```json
 {
@@ -808,7 +820,7 @@ Executa o *Snap to Nearest Node* para uma coordenada geográfica informada via *
 
 - **Parâmetros de Query (`Coordenadas`):** `longitude` (`double`) e `latitude` (`double`).
   - Exemplo: `GET /no-mais-proximo?longitude=-43.9378&latitude=-19.9208`
-- **Resposta `200 OK` (`Vertice`):**
+- **Resposta `200 OK` (`VerticeDTO`):**
 
 ```json
 {
@@ -822,82 +834,96 @@ Executa o *Snap to Nearest Node* para uma coordenada geográfica informada via *
 
 ### 4.4 Modelagem UML — API e DTOs
 
-O diagrama de classes abaixo modela a camada de exposição HTTP (`RouteApiController`), o módulo de geoprocessamento (`SpatialNearestNodeFinder` e `ChunkLoader`) e os DTOs definidos no contrato TypeSpec (`docs/api/main.tsp`).
+O diagrama de classes abaixo modela a camada de exposição HTTP (`RouteApiController`), o módulo de geoprocessamento (`NearestNodeFinder` e `ChunkLoader`) e os DTOs definidos no contrato TypeSpec (`docs/api/main.tsp`).
 
 ```mermaid
 classDiagram
-    class Controller {
-        -SpatialNearestNodeFinder _nearestFinder
-        +Calcular(coordenadas: Coordenadas[]) RotaCalculada | RotaInvalida
-        +ObterInformacoesMapa() InformacoesMapa
-        +NoMaisProximo(coordenadas: Coordenadas) Vertice
+    class RouteApiController {
+        -NearestNodeFinder _nearestFinder
+        -MotorAlgoritmos _motor
+        -Grafo _grafo
+        +CalcularRota(pontos: List~Coordenadas~) RotaCalculadaDTO | RotaInvalidaDTO
+        +ObterInfoMapa() InfoMapaDTO
+        +NoMaisProximo(coordenada: Coordenadas) VerticeDTO
     }
 
-    class SpatialNearestNodeFinder {
-        -ChunkLoader _cl
-        -double _menorDistancia
+    class NearestNodeFinder {
+        -ChunkLoader _chunkLoader
         +FindNearest(coordenada: Coordenadas) Vertice
         +CalcularDistanciaHaversine(u: Coordenadas, v: Coordenadas) double
     }
 
     class ChunkLoader {
+        -GeoJsonParser _parser
         +EnsureLoaded(coordenada: Coordenadas) void
-        +FindNearest(coordenada: Coordenadas) Vertice
+        +ObterVerticesCandidatos(coordenada: Coordenadas) List~Vertice~
     }
 
     class Coordenadas {
-        +double longitude
-        +double latitude
+        +double Longitude
+        +double Latitude
     }
 
-    class RotaCalculada {
-        +int statusCode
-        +bool sucesso
-        +bool conectado
-        +double distanciaTotalMetros
-        +double tempoTotalSegundos
-        +Coordenadas[] caminho
-        +Metricas metricas
+    class VerticeDTO {
+        +long Id
+        +Coordenadas Coordenadas
     }
 
-    class RotaInvalida {
-        +int statusCode
-        +bool sucesso
-        +bool conectado
-        +string mensagem
+    class RotaCalculadaDTO {
+        +int StatusCode
+        +bool Sucesso
+        +bool Conectado
+        +double DistanciaTotalMetros
+        +double TempoTotalSegundos
+        +List~Coordenadas~ Caminho
+        +MetricasDTO Metricas
     }
 
-    class InformacoesMapa {
-        +int statusCode
-        +long totalVertices
-        +long totalArestas
-        +BoundingBox boundingBox
+    class MetricasDTO {
+        +double TempoExecucaoMs
+        +long VerticesVisitados
+        +long ArestasExploradas
+        +double MemoriaEstimadaKB
+    }
+
+    class RotaInvalidaDTO {
+        +int StatusCode
+        +bool Sucesso
+        +bool Conectado
+        +string Mensagem
+    }
+
+    class InfoMapaDTO {
+        +int StatusCode
+        +long TotalVertices
+        +long TotalArestas
+        +BoundingBox BoundingBox
     }
 
     class BoundingBox {
-        +double minLat
-        +double maxLat
-        +double minLong
-        +double maxLong
+        +double MinLat
+        +double MaxLat
+        +double MinLong
+        +double MaxLong
     }
 
-    RouteApiController --> SpatialNearestNodeFinder : utiliza
-    SpatialNearestNodeFinder *-- ChunkLoader : _cl
-    SpatialNearestNodeFinder ..> Coordenadas : recebe
-    SpatialNearestNodeFinder ..> Vertice : retorna
+    RouteApiController --> NearestNodeFinder : utiliza
+    NearestNodeFinder *-- ChunkLoader : _chunkLoader
+    NearestNodeFinder ..> Coordenadas : recebe
+    NearestNodeFinder ..> Vertice : retorna
     ChunkLoader ..> Coordenadas : carrega região
     ChunkLoader ..> Vertice : consulta
 
     RouteApiController ..> Coordenadas : recebe
-    RouteApiController ..> Vertice : retorna
-    RouteApiController ..> RotaCalculada : retorna 200
-    RouteApiController ..> RotaInvalida : retorna 400
-    RouteApiController ..> InformacoesMapa : retorna 200
+    RouteApiController ..> VerticeDTO : retorna 200
+    RouteApiController ..> RotaCalculadaDTO : retorna 200
+    RouteApiController ..> RotaInvalidaDTO : retorna 400
+    RouteApiController ..> InfoMapaDTO : retorna 200
 
-    Vertice *-- Coordenadas : coordenadas
-    RotaCalculada *-- Coordenadas : caminho
-    RotaCalculada *-- Metricas : metricas
-    InformacoesMapa *-- BoundingBox : boundingBox
+    VerticeDTO *-- Coordenadas : coordenadas
+    RotaCalculadaDTO *-- Coordenadas : caminho
+    RotaCalculadaDTO *-- MetricasDTO : metricas
+    InfoMapaDTO *-- BoundingBox : boundingBox
 ```
 
 ## 5. Plano de Desenvolvimento, Métricas e Fluxo End-to-End (Tarefa 5)
@@ -908,10 +934,10 @@ Considerando a arquitetura e os módulos definidos nas seções anteriores, o de
 
 | Período sugerido | Fase | Atividades principais | Critério de conclusão |
 | --- | --- | --- | --- |
-| Passo 1 | Preparação dos dados e estrutura-base | Definir e separar a área geográfica de teste; organizar os arquivos GeoJSON; implementar e testar o `GeoJsonParser`; iniciar `Grafo`, `Vertice`, `Aresta` e `ListaDeAdjacencia`; definir como os dados serão disponibilizados ao `ChunkLoader`. | Arquivo geográfico lido corretamente e primeiros vértices e arestas representados na estrutura própria do projeto. |
+| Passo 1 | Preparação dos dados e estrutura-base | Definir e separar a área geográfica de teste; organizar os arquivos GeoJSON; implementar e testar o `GeoJsonParser`; iniciar `Grafo`, `Vertice`, `Aresta` e `ListaAdjacencia`; definir como os dados serão disponibilizados ao `ChunkLoader`. | Arquivo geográfico lido corretamente e primeiros vértices e arestas representados na estrutura própria do projeto. |
 | Passo 2 | Implementação do motor de algoritmos | Implementar BFS e DFS para busca e alcançabilidade; implementar Dijkstra como algoritmo principal e Bellman-Ford para comparação; validar a reconstrução de caminhos e os dois pesos definidos por `TipoPeso` (distância e tempo). | Algoritmos executando sobre o grafo construído pelo projeto, com caminhos e custos conferidos em casos de teste. |
 | Passo 3 | Roteamento com múltiplos pontos | Implementar a matriz de distâncias entre POIs usando os caminhos mínimos; desenvolver `VizinhoMaisProximo` para ordenar as visitas; integrar a reconstrução e concatenação dos trechos. Manter `RoteadorVRP` como parte do motor quando houver suporte a múltiplos veículos e capacidade. | Rota entre dois pontos e itinerário aproximado com múltiplos POIs calculados sobre a mesma malha viária. |
-| Passo 4 | Geoprocessamento e API | Integrar `ChunkLoader` e `SpatialNearestNodeFinder`; garantir o carregamento do bloco espacial consultado; implementar o cálculo de proximidade por Haversine; disponibilizar `GET /obter-info-mapa`, `GET /no-mais-proximo` e `POST /calcular-rota`; integrar a API ao Leaflet.js. | O usuário consegue selecionar pontos no mapa, enviá-los à API e visualizar o caminho retornado. |
+| Passo 4 | Geoprocessamento e API | Integrar `ChunkLoader` e `NearestNodeFinder`; garantir o carregamento do bloco espacial consultado; implementar o cálculo de proximidade por Haversine; disponibilizar `GET /obter-info-mapa`, `GET /no-mais-proximo` e `POST /calcular-rota`; integrar a API ao Leaflet.js. | O usuário consegue selecionar pontos no mapa, enviá-los à API e visualizar o caminho retornado. |
 | Passo 5 | Integração, testes e benchmarking | Testar o fluxo completo; validar vias direcionadas e pontos sem conexão; comparar Dijkstra e Bellman-Ford com a mesma base e os mesmos critérios de peso; coletar tempo, vértices visitados, arestas exploradas e memória estimada; corrigir problemas encontrados. | MVP integrado e validado; resultados experimentais registrados, sem valores estimados ou inventados. |
 | Passo 6 | Artigo SBC e preparação da apresentação | Consolidar diagramas, metodologia, telas e resultados; redigir e revisar o artigo em LaTeX no template SBC, com 12 a 15 páginas; preparar slides para a apresentação presencial de 20 minutos e o vídeo de demonstração de 12 a 18 minutos; revisar o histórico Git e organizar o pacote de entrega. | Código-fonte, fonte LaTeX, PDF do artigo e materiais de apresentação conferidos para entrega. |
 
@@ -923,15 +949,15 @@ O MVP prioriza a estrutura de grafo implementada em C#, o parser GeoJSON, BFS/DF
 
 A avaliação de desempenho será feita sobre a mesma malha viária, com os mesmos vértices de origem e destino e sob o mesmo critério de ponderação. Serão avaliados separadamente os dois critérios definidos na seção 2.1: menor distância, utilizando o peso em metros, e menor tempo teórico, utilizando o peso em segundos. Para cada cenário, Dijkstra e Bellman-Ford deverão receber o mesmo grafo, a mesma origem e o mesmo critério de peso.
 
-**Tempo de execução.** A medição será realizada em C# por meio de `System.Diagnostics.Stopwatch`. O cronômetro será iniciado imediatamente antes da chamada do algoritmo no `MotorDeAlgoritmos` e interrompido após o algoritmo produzir o resultado e as informações necessárias para reconstruir o caminho. O campo `tempoExecucaoMs`, previsto no objeto `Metricas` da resposta da API, representará o tempo dessa etapa de processamento algorítmico. O tempo de outras operações como o carregamento de blocos pelo `ChunkLoader`, associação das coordenadas aos vértices, comunicação HTTP e renderização no Leaflet.js não deverá ser confundido com o tempo do algoritmo. Caso seja útil, o tempo total da requisição poderá ser medido separadamente no controller.
+**Tempo de execução.** A medição será realizada em C# por meio de `System.Diagnostics.Stopwatch`. O cronômetro será iniciado imediatamente antes da chamada do algoritmo no `MotorAlgoritmos` (via `ColetorMetricas`) e interrompido após o algoritmo produzir o resultado e as informações necessárias para reconstruir o caminho. O campo `tempoExecucaoMs`, previsto no objeto `MetricasDTO` da resposta da API, representará o tempo dessa etapa de processamento algorítmico. O tempo de outras operações como o carregamento de blocos pelo `ChunkLoader`, associação das coordenadas aos vértices, comunicação HTTP e renderização no Leaflet.js não deverá ser confundido com o tempo do algoritmo. Caso seja útil, o tempo total da requisição poderá ser medido separadamente no controller.
 
 Para reduzir a influência de variações pontuais do ambiente, recomenda-se realizar uma execução inicial de aquecimento e, depois, pelo menos 30 execuções por combinação de algoritmo, critério de peso e par origem-destino. Devem ser registrados a média, a mediana, o menor e o maior tempo. Os testes devem ser executados no mesmo computador, com a mesma versão do .NET, a mesma configuração de compilação e a mesma base de dados. Os resultados de distância e tempo devem permanecer em grupos separados, pois representam funções de custo diferentes.
 
-**Contagem de vértices e arestas.** Os algoritmos deverão manter contadores durante a execução, que serão utilizados para preencher `verticesVisitados` e `arestasExploradas` em `Metricas`:
+**Contagem de vértices e arestas.** Os algoritmos deverão manter contadores durante a execução, que serão utilizados para preencher `verticesVisitados` e `arestasExploradas` em `MetricasDTO`:
 
 - `verticesVisitados`: quantidade de vértices efetivamente processados. Em BFS/DFS, corresponde aos vértices marcados como visitados. Em Dijkstra, corresponde aos vértices retirados da estrutura de seleção e processados, respeitando a implementação utilizada. Em Bellman-Ford, deve-se registrar separadamente a quantidade de vértices considerados nas passagens, caso esse contador seja apresentado, pois o algoritmo percorre repetidamente as arestas.
 - `arestasExploradas`: quantidade de arestas examinadas durante a execução. No Bellman-Ford, uma mesma aresta pode ser examinada em várias passagens e cada exame deverá ser contado. Em Dijkstra e BFS/DFS, serão contadas as arestas de saída efetivamente percorridas pelo algoritmo.
-- `relaxamentosBemSucedidos`: contador interno complementar, recomendado para análise, que registra quantas vezes uma estimativa de distância foi efetivamente reduzida. Esse indicador ajuda a explicar o comportamento dos algoritmos, embora não faça parte do exemplo mínimo de `Metricas` apresentado no contrato da API.
+- `relaxamentosBemSucedidos`: contador interno complementar, recomendado para análise, que registra quantas vezes uma estimativa de distância foi efetivamente reduzida. Esse indicador ajuda a explicar o comportamento dos algoritmos, embora não faça parte do exemplo mínimo de `MetricasDTO` apresentado no contrato da API.
 
 Como os algoritmos possuem estratégias distintas, a definição dos contadores deverá ser mantida de forma consistente em todas as execuções e descrita no relatório. A contagem de arestas examinadas não representa necessariamente o número de arestas diferentes do grafo, pois uma mesma aresta pode ser visitada mais de uma vez.
 
@@ -941,7 +967,7 @@ Como os algoritmos possuem estratégias distintas, a definição dos contadores 
 
 Os testes deverão incluir, pelo menos, origem igual ao destino, caminho existente, destino inalcançável, vias de mão única e mão dupla, seleção de cada critério de peso e itinerário com mais de dois POIs. Em grafos direcionados, a verificação de conectividade deve considerar a alcançabilidade no sentido das arestas: para uma rota de origem até destino, não é necessário que exista também um caminho de volta. A condição de forte conectividade só deve ser usada quando o objetivo for verificar caminhos nos dois sentidos entre todos os vértices.
 
-Os resultados serão apresentados em tabelas e, quando pertinente, gráficos comparativos. O campo `Metricas` da resposta `RotaCalculada` poderá conter `tempoExecucaoMs`, `verticesVisitados`, `arestasExploradas` e `memoriaEstimadaKB`, conforme o contrato exemplificado na seção 4.3. A exibição de um painel visual completo de métricas no frontend permanece uma funcionalidade futura descrita no MVP; isso não impede que o backend registre e devolva as métricas necessárias aos testes e ao artigo. Nenhum resultado numérico será antecipado: os valores deverão ser incluídos somente após a implementação e a execução dos experimentos.
+Os resultados serão apresentados em tabelas e, quando pertinente, gráficos comparativos. O campo `MetricasDTO` da resposta `RotaCalculadaDTO` poderá conter `tempoExecucaoMs`, `verticesVisitados`, `arestasExploradas` e `memoriaEstimadaKB`, conforme o contrato exemplificado na seção 4.3. A exibição de um painel visual completo de métricas no frontend permanece uma funcionalidade futura descrita no MVP; isso não impede que o backend registre e devolva as métricas necessárias aos testes e ao artigo. Nenhum resultado numérico será antecipado: os valores deverão ser incluídos somente após a implementação e a execução dos experimentos.
 
 ### 5.3 Matriz de Responsabilidades e Versionamento (Git)
 
@@ -950,9 +976,9 @@ A matriz a seguir mantém a divisão das cinco tarefas definida pelo grupo. O re
 | Integrante | Responsabilidade principal | Entregas e contribuições técnicas previstas |
 | --- | --- | --- |
 | Tarefa 1 | Parser e dados geográficos | Implementar `GeoJsonParser`; ler os arquivos GeoJSON; converter geometrias em vértices e arestas; interpretar `oneway`, `maxspeed`, `highway` e `lanes` quando disponíveis; testar a criação das conexões e o sentido das vias. |
-| Tarefa 2 | Estrutura e representação do grafo | Implementar `Grafo`, `Vertice`, `Aresta`, `ListaDeAdjacencia` e `TipoPeso`; manter operações de inserção e consulta; verificar os pesos de distância e tempo e a consistência das conexões utilizadas pelos algoritmos. |
+| Tarefa 2 | Estrutura e representação do grafo | Implementar `Grafo`, `Vertice`, `Aresta`, `ListaAdjacencia` e `TipoPeso`; manter operações de inserção e consulta; verificar os pesos de distância e tempo e a consistência das conexões utilizadas pelos algoritmos. |
 | Tarefa 3 | Motor de algoritmos | Implementar e validar BFS, DFS, Dijkstra e Bellman-Ford; desenvolver `VizinhoMaisProximo` para o TSP aproximado e integrar `RoteadorVRP` quando houver necessidade de múltiplos veículos e restrições de capacidade; documentar complexidades e resultados. |
-| Tarefa 4 | Geoprocessamento, API e interface | Integrar `SpatialNearestNodeFinder` e `ChunkLoader`; implementar a busca pelo vértice mais próximo com Haversine; disponibilizar os endpoints REST e seus objetos de resposta; integrar a API ao Leaflet.js e testar o fluxo de seleção e visualização das rotas. |
+| Tarefa 4 | Geoprocessamento, API e interface | Integrar `NearestNodeFinder` e `ChunkLoader`; implementar a busca pelo vértice mais próximo com Haversine; disponibilizar os endpoints REST e seus objetos de resposta; integrar a API ao Leaflet.js e testar o fluxo de seleção e visualização das rotas. |
 | Tarefa 5 | Métricas, integração e fluxo End-to-End | Instrumentar os algoritmos com `Stopwatch` e contadores; implementar a coleta da estimativa de memória; preparar e executar os experimentos comparativos; validar os resultados integrados; elaborar o diagrama de sequência e consolidar o plano de desenvolvimento e a metodologia de benchmarking. |
 
 Além das entregas principais, cada integrante deverá participar de pelo menos uma atividade conjunta de implementação, revisão ou teste relacionada às estruturas e aos algoritmos de grafos. O responsável pela Tarefa 4, por exemplo, deverá validar a alcançabilidade e os caminhos retornados pela API junto ao responsável pelo motor de algoritmos. O responsável pela Tarefa 5 deverá integrar a instrumentação diretamente às execuções de BFS/DFS, Dijkstra e Bellman-Ford, e não apenas produzir a documentação dos resultados. Essa colaboração permite demonstrar contribuições técnicas individuais no histórico do repositório.
@@ -981,21 +1007,21 @@ Os commits deverão ser frequentes e representar alterações coerentes, evitand
 
 O fluxo começa com a disponibilização das informações gerais da malha viária para o frontend. Quando o Leaflet.js é inicializado, consulta `GET /obter-info-mapa` e utiliza o `boundingBox` retornado para ajustar o enquadramento com `map.fitBounds()`. Em seguida, o usuário seleciona dois ou mais pontos no mapa. Para alinhar um marcador ao grafo, o frontend pode consultar `GET /no-mais-proximo`; essa operação é útil para a visualização, mas a requisição de rota também deverá associar suas coordenadas a vértices válidos no backend.
 
-Ao receber `POST /calcular-rota`, o `RouteApiController` valida a lista de coordenadas e solicita ao `SpatialNearestNodeFinder` que associe cada ponto ao vértice mais próximo. O localizador utiliza `ChunkLoader.EnsureLoaded(coordenada)` para garantir que o bloco espacial correspondente esteja disponível, consulta os vértices candidatos e calcula as distâncias geodésicas pela fórmula de Haversine. O resultado de cada busca é um `Vertice` pertencente ao grafo.
+Ao receber `POST /calcular-rota`, o `RouteApiController` valida a lista de coordenadas e solicita ao `NearestNodeFinder` que associe cada ponto ao vértice mais próximo. O localizador utiliza `ChunkLoader.EnsureLoaded(coordenada)` para garantir que o bloco espacial correspondente esteja disponível, consulta os vértices candidatos e calcula as distâncias geodésicas pela fórmula de Haversine. O resultado de cada busca é um `Vertice` pertencente ao grafo.
 
-Quando há somente origem e destino, BFS ou DFS pode verificar previamente se o destino é alcançável a partir da origem, respeitando o sentido das arestas. Se houver caminho, o `MotorDeAlgoritmos` executa Dijkstra com o critério selecionado em `TipoPeso` e obtém o caminho mínimo. Se o destino não for alcançável, a API retorna `400 Bad Request` com o objeto `RotaInvalida`, conforme o contrato da seção 4.3.
+Quando há somente origem e destino, BFS ou DFS pode verificar previamente se o destino é alcançável a partir da origem, respeitando o sentido das arestas. Se houver caminho, o `MotorAlgoritmos` executa `Dijkstra` com o critério selecionado em `TipoPeso` e obtém o caminho mínimo. Se o destino não for alcançável, a API retorna `400 Bad Request` com o objeto `RotaInvalidaDTO`, conforme o contrato da seção 4.3.
 
 Quando há múltiplos POIs, o motor calcula os menores caminhos entre os pontos selecionados e constrói a matriz de distâncias. A estratégia `VizinhoMaisProximo` utiliza os custos dessa matriz para escolher sucessivamente o POI não visitado de menor custo alcançável e definir uma ordem aproximada de visita. Os caminhos correspondentes aos trechos são então reconstruídos e concatenados. Como a formulação de TSP apresentada na seção 3.3 prevê o retorno ao depósito, o primeiro POI será considerado o ponto inicial e deverá ser incluído novamente ao final do itinerário. Caso o grupo decida oferecer também rotas abertas, que terminam em um destino diferente da origem, essa opção deverá ser diferenciada na regra de negócio e no contrato da API, pois o `Coordenadas[]` atual não contém um parâmetro explícito para indicar esse comportamento. Essa estratégia é uma heurística para o TSP e não garante o ótimo global. O `RoteadorVRP` poderá ser utilizado quando o escopo contemplar vários veículos e restrições de capacidade; essas condições não devem ser presumidas para o fluxo básico do MVP.
 
-Por fim, o controller monta `RotaCalculada`, contendo o estado da operação, a distância total, o tempo teórico, a sequência de coordenadas do caminho e o objeto `Metricas`. A resposta HTTP é enviada ao frontend, que transforma os pontos na ordem esperada pelo Leaflet.js, desenha a rota com `L.polyline` e apresenta os custos calculados.
+Por fim, o controller monta `RotaCalculadaDTO`, contendo o estado da operação, a distância total, o tempo teórico, a sequência de coordenadas do caminho e o objeto `MetricasDTO`. A resposta HTTP é enviada ao frontend, que transforma os pontos na ordem esperada pelo Leaflet.js, desenha a rota com `L.polyline` e apresenta os custos calculados.
 
 ![Diagrama de sequência End-to-End](./images/diagrama-sequencia-uml.png)
 
 *Fluxo End-to-End da aplicação.*
 
-O diagrama utiliza `RouteApiController` como nome do controller, seguindo a arquitetura descrita na seção 4.2. Na seção 4.4, a classe aparece nomeada como `Controller`; recomenda-se padronizar essa nomenclatura na revisão final do documento. Também é importante manter a distinção entre as coordenadas capturadas pelo Leaflet.js e o objeto `Coordenadas` da API: o frontend trabalha com latitude/longitude na representação do mapa, enquanto o contrato recebe os campos `longitude` e `latitude`.
+O diagrama de classes da seção 4.4 e a visão geral da seção 6 padronizam `RouteApiController` como nome do controller, mantendo também a distinção entre as coordenadas capturadas pelo Leaflet.js e o objeto `Coordenadas` da API: o frontend trabalha com latitude/longitude na representação do mapa, enquanto o contrato recebe os campos `longitude` e `latitude`.
 
-A medição de `tempoExecucaoMs` deverá seguir a definição da seção 5.2, sem somar silenciosamente o tempo de carregamento espacial, comunicação HTTP ou renderização. O objeto `RotaCalculada` retornado pela API deverá seguir os campos descritos na seção 4.3: `sucesso`, `conectado`, `distanciaTotalMetros`, `tempoTotalSegundos`, `caminho` e `metricas`.
+A medição de `tempoExecucaoMs` deverá seguir a definição da seção 5.2, sem somar silenciosamente o tempo de carregamento espacial, comunicação HTTP ou renderização. O objeto `RotaCalculadaDTO` retornado pela API deverá seguir os campos descritos na seção 4.3: `sucesso`, `conectado`, `distanciaTotalMetros`, `tempoTotalSegundos`, `caminho` e `metricas`.
 
 ## 6. Diagrama de Classes Geral do Sistema (Unificado)
 
