@@ -1,5 +1,6 @@
 import type * as Leaflet from "leaflet";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { Coordenadas, PoiItem } from "~/types/map";
 
 export interface MapCoordinates {
   latitude: number;
@@ -22,6 +23,10 @@ export interface MapProps {
   zoom?: number;
   /** Geographic bounds to fit the map viewport automatically. */
   bounds?: MapBounds;
+  /** Marked POIs to render as 1 km range circles (resolving) or exact numbered markers (resolved). */
+  pois?: PoiItem[];
+  /** Route polyline coordinates to render on the map. */
+  routePath?: Coordenadas[];
   /** Additional CSS classes for the map container element. */
   className?: string;
   /** Callback invoked when the user clicks on the map. */
@@ -32,6 +37,7 @@ export interface MapProps {
 
 const DEFAULT_CENTER: [number, number] = [-19.9191, -43.9386];
 const DEFAULT_ZOOM = 13;
+const POI_RANGE_RADIUS_METERS = 1000;
 
 const OSM_TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const OSM_ATTRIBUTION =
@@ -44,6 +50,39 @@ function toLatLngTuple(center: MapCenter): [number, number] {
   return [center.latitude, center.longitude];
 }
 
+function getMarkerColor(index: number): string {
+  if (index === 0) return "#16a34a"; // Origem / 1º POI (emerald-600)
+  if (index === 1) return "#e11d48"; // Destino / 2º POI (rose-600)
+  return "#2563eb"; // POIs adicionais futuros (blue-600)
+}
+
+function createNumberedMarkerIcon(
+  L: typeof Leaflet,
+  numberLabel: number,
+  color: string,
+): Leaflet.DivIcon {
+  return L.divIcon({
+    className: "calculon-poi-marker",
+    html: `<div style="
+      width: 28px;
+      height: 28px;
+      border-radius: 9999px;
+      background-color: ${color};
+      color: #ffffff;
+      border: 2px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1;
+    ">${numberLabel}</div>`,
+    iconSize: [28, 28],
+    iconAnchor: [14, 14],
+  });
+}
+
 /**
  * Reusable Leaflet map component configured for client-only initialization
  * inside React Router SPA mode.
@@ -52,12 +91,18 @@ export function Map({
   center,
   zoom = DEFAULT_ZOOM,
   bounds,
+  pois = [],
+  routePath = [],
   className = "",
   onClick,
   onMapReady,
 }: MapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<Leaflet.Map | null>(null);
+  const leafletRef = useRef<typeof Leaflet | null>(null);
+  const poiLayerGroupRef = useRef<Leaflet.LayerGroup | null>(null);
+  const routeLayerGroupRef = useRef<Leaflet.LayerGroup | null>(null);
+  const [isMapReady, setIsMapReady] = useState(false);
 
   const onClickRef = useRef(onClick);
   const onMapReadyRef = useRef(onMapReady);
@@ -99,6 +144,9 @@ export function Map({
       L.control.zoom({ position: "bottomright" }).addTo(mapInstance);
       L.control.scale({ position: "bottomleft", imperial: false }).addTo(mapInstance);
 
+      const routeGroup = L.layerGroup().addTo(mapInstance);
+      const poiGroup = L.layerGroup().addTo(mapInstance);
+
       if (initialBoundsRef.current) {
         const b = initialBoundsRef.current;
         mapInstance.fitBounds([
@@ -120,7 +168,11 @@ export function Map({
       });
       resizeObserver.observe(containerRef.current);
 
+      leafletRef.current = L;
       mapRef.current = mapInstance;
+      routeLayerGroupRef.current = routeGroup;
+      poiLayerGroupRef.current = poiGroup;
+      setIsMapReady(true);
       onMapReadyRef.current?.(mapInstance);
     }
 
@@ -132,7 +184,11 @@ export function Map({
       if (mapInstance) {
         mapInstance.remove();
       }
+      leafletRef.current = null;
       mapRef.current = null;
+      routeLayerGroupRef.current = null;
+      poiLayerGroupRef.current = null;
+      setIsMapReady(false);
     };
   }, []);
 
@@ -169,6 +225,80 @@ export function Map({
       [bounds.maxLat, bounds.maxLong],
     ]);
   }, [bounds]);
+
+  useEffect(() => {
+    const L = leafletRef.current;
+    const poiGroup = poiLayerGroupRef.current;
+    if (!isMapReady || !L || !poiGroup) {
+      return;
+    }
+
+    poiGroup.clearLayers();
+
+    pois.forEach((poi, index) => {
+      if (poi.status === "resolving" || !poi.vertice) {
+        const clickedLatLng: [number, number] = [
+          poi.clickedCoordinates.latitude,
+          poi.clickedCoordinates.longitude,
+        ];
+
+        L.circle(clickedLatLng, {
+          radius: POI_RANGE_RADIUS_METERS,
+          color: "#2563eb",
+          weight: 2,
+          dashArray: "6 6",
+          fillColor: "#3b82f6",
+          fillOpacity: 0.14,
+          interactive: false,
+        }).addTo(poiGroup);
+
+        L.circleMarker(clickedLatLng, {
+          radius: 4,
+          color: "#1d4ed8",
+          weight: 2,
+          fillColor: "#ffffff",
+          fillOpacity: 1,
+          interactive: false,
+        }).addTo(poiGroup);
+        return;
+      }
+
+      const vertexLatLng: [number, number] = [
+        poi.vertice.latitude,
+        poi.vertice.longitude,
+      ];
+      const color = getMarkerColor(index);
+      const icon = createNumberedMarkerIcon(L, index + 1, color);
+
+      L.marker(vertexLatLng, { icon, interactive: false }).addTo(poiGroup);
+    });
+  }, [isMapReady, pois]);
+
+  useEffect(() => {
+    const L = leafletRef.current;
+    const routeGroup = routeLayerGroupRef.current;
+    if (!isMapReady || !L || !routeGroup) {
+      return;
+    }
+
+    routeGroup.clearLayers();
+
+    if (routePath.length < 2) {
+      return;
+    }
+
+    const latLngs: [number, number][] = routePath.map((coord) => [
+      coord.latitude,
+      coord.longitude,
+    ]);
+
+    L.polyline(latLngs, {
+      color: "#2563eb",
+      weight: 4,
+      opacity: 0.9,
+      interactive: false,
+    }).addTo(routeGroup);
+  }, [isMapReady, routePath]);
 
   return (
     <div
