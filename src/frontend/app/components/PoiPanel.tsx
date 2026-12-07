@@ -1,10 +1,14 @@
-import type { PoiItem } from "~/types/map";
+import type { AlgoritmoRota, PoiItem, TipoPeso } from "~/types/map";
 
 export interface PoiPanelProps {
   pois: PoiItem[];
   maxPois: number;
+  criterio: TipoPeso;
+  algoritmo: AlgoritmoRota;
   isCalculatingRoute: boolean;
-  routeDistanceMeters: number | null;
+  hasRouteResult: boolean;
+  onChangeCriterio: (criterio: TipoPeso) => void;
+  onChangeAlgoritmo: (algoritmo: AlgoritmoRota) => void;
   onRemovePoi: (localId: string) => void;
   onClearAll: () => void;
   onCalculateRoute: () => void;
@@ -14,42 +18,101 @@ function formatCoordinate(value: number): string {
   return value.toFixed(5);
 }
 
-function formatDistance(meters: number): string {
-  if (meters < 1000) {
-    return `${Math.round(meters)} m`;
-  }
-  return `${(meters / 1000).toFixed(2)} km`;
-}
-
 function getBadgeColorClass(index: number): string {
   if (index === 0) return "bg-emerald-600";
   if (index === 1) return "bg-rose-600";
   return "bg-blue-600";
 }
 
+interface SegmentedOption<T extends string> {
+  value: T;
+  label: string;
+}
+
+function SegmentedSelector<T extends string>({
+  label,
+  ariaLabel,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  ariaLabel: string;
+  value: T;
+  options: Array<SegmentedOption<T>>;
+  onChange: (nextValue: T) => void;
+}) {
+  return (
+    <div>
+      <span className="mb-1 block text-[11px] font-medium text-slate-600">
+        {label}
+      </span>
+      <div
+        role="group"
+        aria-label={ariaLabel}
+        className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1"
+      >
+        {options.map((option) => {
+          const isSelected = value === option.value;
+          return (
+            <button
+              key={option.value}
+              type="button"
+              aria-pressed={isSelected}
+              onClick={() => onChange(option.value)}
+              className={`cursor-pointer rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
+                isSelected
+                  ? "bg-white text-slate-900 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              {option.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+const CRITERIO_OPTIONS: Array<SegmentedOption<TipoPeso>> = [
+  { value: "Distancia", label: "Menor distância" },
+  { value: "Tempo", label: "Menor tempo" },
+];
+
+const ALGORITMO_OPTIONS: Array<SegmentedOption<AlgoritmoRota>> = [
+  { value: "Dijkstra", label: "Dijkstra" },
+  { value: "BellmanFord", label: "Bellman-Ford" },
+];
+
 /**
  * Floating top-left panel for listing marked POIs, showing vertex snapping status,
- * triggering route calculation, and clearing markers.
+ * selecting routing criterion and algorithm, triggering route calculation, and clearing markers.
  */
 export function PoiPanel({
   pois,
   maxPois,
+  criterio,
+  algoritmo,
   isCalculatingRoute,
-  routeDistanceMeters,
+  hasRouteResult,
+  onChangeCriterio,
+  onChangeAlgoritmo,
   onRemovePoi,
   onClearAll,
   onCalculateRoute,
 }: PoiPanelProps) {
   const allPoisResolved =
-    pois.length >= 2 && pois.every((poi) => poi.status === "resolved" && poi.vertice);
+    pois.length >= 2 &&
+    pois.every((poi) => poi.status === "resolved" && poi.vertice);
   const canCalculateRoute = allPoisResolved && !isCalculatingRoute;
-  const hasAnySelection = pois.length > 0 || routeDistanceMeters !== null;
+  const hasAnySelection = pois.length > 0 || hasRouteResult;
   const isLimitReached = pois.length >= maxPois;
 
   return (
-    <aside
+    <section
       aria-label="Pontos de Interesse"
-      className="absolute top-4 left-4 z-[1000] w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200/80 bg-white/95 p-4 text-slate-900 shadow-lg backdrop-blur-md"
+      className="w-full shrink-0 rounded-xl border border-slate-200/80 bg-white/95 p-4 text-slate-900 shadow-lg backdrop-blur-md"
     >
       <div className="mb-3 flex items-center justify-between gap-2">
         <h2 className="text-sm font-semibold tracking-tight text-slate-900">
@@ -69,7 +132,10 @@ export function PoiPanel({
           {pois.map((poi, index) => {
             const isResolving = poi.status === "resolving" || !poi.vertice;
             const displayCoords = poi.vertice
-              ? { latitude: poi.vertice.latitude, longitude: poi.vertice.longitude }
+              ? {
+                  latitude: poi.vertice.latitude,
+                  longitude: poi.vertice.longitude,
+                }
               : poi.clickedCoordinates;
 
             return (
@@ -122,12 +188,23 @@ export function PoiPanel({
         </p>
       )}
 
-      {routeDistanceMeters !== null && (
-        <div className="mt-3 flex items-center justify-between rounded-lg border border-blue-200 bg-blue-50/90 px-3 py-2 text-xs text-blue-900">
-          <span className="font-medium">Distância (reta simulada)</span>
-          <span className="font-semibold">{formatDistance(routeDistanceMeters)}</span>
-        </div>
-      )}
+      <div className="mt-3 space-y-2 border-t border-slate-200/70 pt-3">
+        <SegmentedSelector
+          label="Critério de otimização"
+          ariaLabel="Critério de otimização"
+          value={criterio}
+          options={CRITERIO_OPTIONS}
+          onChange={onChangeCriterio}
+        />
+
+        <SegmentedSelector
+          label="Algoritmo"
+          ariaLabel="Algoritmo de roteamento"
+          value={algoritmo}
+          options={ALGORITMO_OPTIONS}
+          onChange={onChangeAlgoritmo}
+        />
+      </div>
 
       <div className="mt-3 flex items-center gap-2">
         <button
@@ -148,6 +225,6 @@ export function PoiPanel({
           Limpar
         </button>
       </div>
-    </aside>
+    </section>
   );
 }

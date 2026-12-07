@@ -1,17 +1,27 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Route } from "./+types/home";
 import { Map, type MapBounds, type MapFitBoundsOptions } from "~/components/Map";
+import { MetricsPanel } from "~/components/MetricsPanel";
 import { PoiPanel } from "~/components/PoiPanel";
 import {
   buscarVerticeMaisProximoMock,
   calcularRotaMock,
+  obterInfoMapaMock,
 } from "~/services/mapApiMock";
-import type { Coordenadas, PoiItem, Vertice } from "~/types/map";
+import type {
+  AlgoritmoRota,
+  Coordenadas,
+  InfoMapaDTO,
+  PoiItem,
+  ResultadoRota,
+  TipoPeso,
+  Vertice,
+} from "~/types/map";
 
 const MAX_POIS = 2;
 
 const ROUTE_FIT_BOUNDS_OPTIONS: MapFitBoundsOptions = {
-  // Reserve space for the top-left PoiPanel (w-80 + left-4 = 336px) plus breathing room.
+  // Reserve space for the top-left floating column (w-80 + left-4 = 336px) plus breathing room.
   paddingTopLeft: [368, 48],
   paddingBottomRight: [48, 48],
   maxZoom: 16,
@@ -40,6 +50,12 @@ function computeBounds(points: Coordenadas[]): MapBounds | undefined {
   return { minLat, maxLat, minLong, maxLong };
 }
 
+function getResolvedVertices(pois: PoiItem[]): Vertice[] {
+  return pois
+    .map((poi) => poi.vertice)
+    .filter((vertice): vertice is Vertice => Boolean(vertice));
+}
+
 export function meta({}: Route.MetaArgs) {
   return [
     { title: "Calculon" },
@@ -49,23 +65,99 @@ export function meta({}: Route.MetaArgs) {
 
 export default function Home() {
   const [pois, setPois] = useState<PoiItem[]>([]);
+  const [criterio, setCriterio] = useState<TipoPeso>("Distancia");
+  const [algoritmo, setAlgoritmo] = useState<AlgoritmoRota>("Dijkstra");
+  const [mapInfo, setMapInfo] = useState<InfoMapaDTO | null>(null);
   const [routePath, setRoutePath] = useState<Coordenadas[]>([]);
-  const [routeDistanceMeters, setRouteDistanceMeters] = useState<number | null>(
-    null,
-  );
+  const [routeResult, setRouteResult] = useState<ResultadoRota | null>(null);
   const [mapBounds, setMapBounds] = useState<MapBounds | undefined>(undefined);
   const [isCalculatingRoute, setIsCalculatingRoute] = useState(false);
+  const [isMetricsExpanded, setIsMetricsExpanded] = useState(false);
 
   const poiCountRef = useRef(0);
   const nextLocalIdRef = useRef(1);
   const routeRequestIdRef = useRef(0);
 
+  useEffect(() => {
+    let isCancelled = false;
+
+    void obterInfoMapaMock().then((info) => {
+      if (isCancelled) {
+        return;
+      }
+      setMapInfo(info);
+      if (poiCountRef.current === 0 && routeRequestIdRef.current === 0) {
+        setMapBounds(info.boundingBox);
+      }
+    });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, []);
+
   const resetRoute = useCallback(() => {
     routeRequestIdRef.current += 1;
     setIsCalculatingRoute(false);
     setRoutePath([]);
-    setRouteDistanceMeters(null);
+    setRouteResult(null);
   }, []);
+
+  const executeRouteCalculation = useCallback(
+    async (
+      targetPois: PoiItem[],
+      selectedCriterio: TipoPeso,
+      selectedAlgoritmo: AlgoritmoRota,
+      options: { fitBounds?: boolean } = {},
+    ) => {
+      const vertices = getResolvedVertices(targetPois);
+      if (vertices.length < 2) {
+        return;
+      }
+
+      const requestId = ++routeRequestIdRef.current;
+      setIsCalculatingRoute(true);
+
+      try {
+        const resultado = await calcularRotaMock(vertices, {
+          criterio: selectedCriterio,
+          algoritmo: selectedAlgoritmo,
+        });
+        if (requestId !== routeRequestIdRef.current) {
+          return;
+        }
+
+        setRouteResult(resultado);
+        setIsMetricsExpanded(true);
+
+        if (!resultado.sucesso) {
+          setRoutePath([]);
+          return;
+        }
+
+        setRoutePath(resultado.caminho);
+
+        if (options.fitBounds !== false) {
+          const boundsPoints: Coordenadas[] = [
+            ...vertices.map((vertice) => ({
+              latitude: vertice.latitude,
+              longitude: vertice.longitude,
+            })),
+            ...resultado.caminho,
+          ];
+          const nextBounds = computeBounds(boundsPoints);
+          if (nextBounds) {
+            setMapBounds(nextBounds);
+          }
+        }
+      } finally {
+        if (requestId === routeRequestIdRef.current) {
+          setIsCalculatingRoute(false);
+        }
+      }
+    },
+    [],
+  );
 
   const handleMapClick = useCallback(
     (coordinates: Coordenadas) => {
@@ -125,43 +217,48 @@ export default function Home() {
     resetRoute();
   }, [resetRoute]);
 
-  const handleCalculateRoute = useCallback(async () => {
-    const vertices = pois
-      .map((poi) => poi.vertice)
-      .filter((vertice): vertice is Vertice => Boolean(vertice));
+  const maybeRecalculateForOption = useCallback(
+    (nextCriterio: TipoPeso, nextAlgoritmo: AlgoritmoRota) => {
+      const hasActiveOrFinishedRoute =
+        routeResult !== null || isCalculatingRoute;
+      if (
+        hasActiveOrFinishedRoute &&
+        pois.length >= 2 &&
+        pois.every((poi) => poi.status === "resolved" && poi.vertice)
+      ) {
+        void executeRouteCalculation(pois, nextCriterio, nextAlgoritmo, {
+          fitBounds: false,
+        });
+      }
+    },
+    [executeRouteCalculation, isCalculatingRoute, pois, routeResult],
+  );
 
-    if (vertices.length < 2) {
-      return;
-    }
-
-    const requestId = ++routeRequestIdRef.current;
-    setIsCalculatingRoute(true);
-
-    try {
-      const resultado = await calcularRotaMock(vertices);
-      if (requestId !== routeRequestIdRef.current) {
+  const handleChangeCriterio = useCallback(
+    (nextCriterio: TipoPeso) => {
+      if (nextCriterio === criterio) {
         return;
       }
-      setRoutePath(resultado.caminho);
-      setRouteDistanceMeters(resultado.distanciaTotalMetros);
+      setCriterio(nextCriterio);
+      maybeRecalculateForOption(nextCriterio, algoritmo);
+    },
+    [algoritmo, criterio, maybeRecalculateForOption],
+  );
 
-      const boundsPoints: Coordenadas[] = [
-        ...vertices.map((vertice) => ({
-          latitude: vertice.latitude,
-          longitude: vertice.longitude,
-        })),
-        ...resultado.caminho,
-      ];
-      const nextBounds = computeBounds(boundsPoints);
-      if (nextBounds) {
-        setMapBounds(nextBounds);
+  const handleChangeAlgoritmo = useCallback(
+    (nextAlgoritmo: AlgoritmoRota) => {
+      if (nextAlgoritmo === algoritmo) {
+        return;
       }
-    } finally {
-      if (requestId === routeRequestIdRef.current) {
-        setIsCalculatingRoute(false);
-      }
-    }
-  }, [pois]);
+      setAlgoritmo(nextAlgoritmo);
+      maybeRecalculateForOption(criterio, nextAlgoritmo);
+    },
+    [algoritmo, criterio, maybeRecalculateForOption],
+  );
+
+  const handleCalculateRoute = useCallback(() => {
+    void executeRouteCalculation(pois, criterio, algoritmo, { fitBounds: true });
+  }, [algoritmo, criterio, executeRouteCalculation, pois]);
 
   return (
     <main className="relative h-dvh w-screen overflow-hidden">
@@ -172,17 +269,35 @@ export default function Home() {
         boundsOptions={ROUTE_FIT_BOUNDS_OPTIONS}
         onClick={handleMapClick}
       />
-      <PoiPanel
-        pois={pois}
-        maxPois={MAX_POIS}
-        isCalculatingRoute={isCalculatingRoute}
-        routeDistanceMeters={routeDistanceMeters}
-        onRemovePoi={handleRemovePoi}
-        onClearAll={handleClearAll}
-        onCalculateRoute={() => {
-          void handleCalculateRoute();
-        }}
-      />
+
+      <aside
+        aria-label="Painel lateral de controle e métricas"
+        className="pointer-events-none absolute top-4 left-4 z-[1000] w-80 max-w-[calc(100vw-2rem)]"
+      >
+        <div className="pointer-events-auto -m-2 flex max-h-[calc(100dvh-2rem)] flex-col gap-3 overflow-y-auto p-2">
+          <PoiPanel
+            pois={pois}
+            maxPois={MAX_POIS}
+            criterio={criterio}
+            algoritmo={algoritmo}
+            isCalculatingRoute={isCalculatingRoute}
+            hasRouteResult={routeResult !== null}
+            onChangeCriterio={handleChangeCriterio}
+            onChangeAlgoritmo={handleChangeAlgoritmo}
+            onRemovePoi={handleRemovePoi}
+            onClearAll={handleClearAll}
+            onCalculateRoute={handleCalculateRoute}
+          />
+
+          <MetricsPanel
+            mapInfo={mapInfo}
+            routeResult={routeResult}
+            isCalculatingRoute={isCalculatingRoute}
+            isExpanded={isMetricsExpanded}
+            onToggleExpanded={() => setIsMetricsExpanded((prev) => !prev)}
+          />
+        </div>
+      </aside>
     </main>
   );
 }
