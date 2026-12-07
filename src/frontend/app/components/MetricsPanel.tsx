@@ -123,9 +123,8 @@ export function MetricsPanel({
           aria-hidden="true"
           viewBox="0 0 20 20"
           fill="currentColor"
-          className={`h-4 w-4 shrink-0 text-slate-500 transition-transform duration-200 ${
-            isExpanded ? "rotate-180" : ""
-          }`}>
+          className={`h-4 w-4 shrink-0 text-slate-500 transition-transform duration-200 ${isExpanded ? "rotate-180" : ""
+            }`}>
           <path
             fillRule="evenodd"
             d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
@@ -161,18 +160,6 @@ export function MetricsPanel({
                       {formatInteger(mapInfo.totalArestas)}
                     </p>
                   </div>
-                </div>
-                <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1.5">
-                  <p className="text-[10px] font-medium text-slate-500">
-                    Bounding Box
-                  </p>
-                  <p className="mt-0.5 font-mono text-[10px] leading-relaxed text-slate-600">
-                    Lat: {mapInfo.boundingBox.minLat.toFixed(4)} ..{" "}
-                    {mapInfo.boundingBox.maxLat.toFixed(4)}
-                    <br />
-                    Lng: {mapInfo.boundingBox.minLong.toFixed(4)} ..{" "}
-                    {mapInfo.boundingBox.maxLong.toFixed(4)}
-                  </p>
                 </div>
               </div>
             ) : (
@@ -308,49 +295,41 @@ export function MetricsPanel({
 
               {(routeResult.metricas.relaxamentosBemSucedidos !== undefined ||
                 routeResult.metricas.tempoTotalRequisicaoMs !== undefined) && (
-                <div className="mt-2 space-y-1 rounded-lg border border-slate-200/80 bg-slate-50/50 px-2.5 py-2 text-[11px]">
-                  {routeResult.metricas.relaxamentosBemSucedidos !==
-                    undefined && (
-                    <div
-                      className="flex items-center justify-between gap-2"
-                      title="Contador complementar (Seção 5.2): quantidade de vezes em que uma estimativa de custo foi reduzida.">
-                      <span className="text-slate-600">
-                        Relaxamentos bem-sucedidos
-                      </span>
-                      <span className="font-mono font-semibold text-slate-800">
-                        {formatInteger(
-                          routeResult.metricas.relaxamentosBemSucedidos
-                        )}
-                      </span>
-                    </div>
-                  )}
-                  {routeResult.metricas.tempoTotalRequisicaoMs !==
-                    undefined && (
-                    <div
-                      className="flex items-center justify-between gap-2"
-                      title="Tempo total percebido da requisição (separado de tempoExecucaoMs conforme Seção 5.2).">
-                      <span className="text-slate-600">
-                        Tempo total requisição
-                      </span>
-                      <span className="font-mono font-semibold text-slate-800">
-                        {formatDecimal(
-                          routeResult.metricas.tempoTotalRequisicaoMs,
-                          2
-                        )}{" "}
-                        ms
-                      </span>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              <p className="mt-2 text-[10px] leading-relaxed text-slate-500">
-                Metodologia 5.2: o tempo do algoritmo isola apenas o{" "}
-                <span className="font-mono">MotorAlgoritmos</span> via{" "}
-                <span className="font-mono">Stopwatch</span>; memória é
-                estimativa de alocação gerenciada e exames de aresta podem
-                revisitar arestas.
-              </p>
+                  <div className="mt-2 space-y-1 rounded-lg border border-slate-200/80 bg-slate-50/50 px-2.5 py-2 text-[11px]">
+                    {routeResult.metricas.relaxamentosBemSucedidos !==
+                      undefined && (
+                        <div
+                          className="flex items-center justify-between gap-2"
+                          title="Contador complementar (Seção 5.2): quantidade de vezes em que uma estimativa de custo foi reduzida.">
+                          <span className="text-slate-600">
+                            Relaxamentos bem-sucedidos
+                          </span>
+                          <span className="font-mono font-semibold text-slate-800">
+                            {formatInteger(
+                              routeResult.metricas.relaxamentosBemSucedidos
+                            )}
+                          </span>
+                        </div>
+                      )}
+                    {routeResult.metricas.tempoTotalRequisicaoMs !==
+                      undefined && (
+                        <div
+                          className="flex items-center justify-between gap-2"
+                          title="Tempo total percebido da requisição (separado de tempoExecucaoMs conforme Seção 5.2).">
+                          <span className="text-slate-600">
+                            Tempo total requisição
+                          </span>
+                          <span className="font-mono font-semibold text-slate-800">
+                            {formatDecimal(
+                              routeResult.metricas.tempoTotalRequisicaoMs,
+                              2
+                            )}{" "}
+                            ms
+                          </span>
+                        </div>
+                      )}
+                  </div>
+                )}
             </div>
           )}
         </div>
