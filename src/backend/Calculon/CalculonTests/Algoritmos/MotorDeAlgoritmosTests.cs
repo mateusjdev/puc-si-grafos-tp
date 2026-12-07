@@ -82,5 +82,50 @@ namespace Calculon.Algoritmos.Tests
             Assert.AreEqual(double.PositiveInfinity, m[0][1]);  // 4 -> 1 inalcancavel
             Assert.AreEqual(6.0, m[1][0]);                      // 1 -> 4 = 6
         }
+
+        [TestMethod()]
+        public void VerificarConectividadeDirecionadaEBidirecional()
+        {
+            var motor = new MotorDeAlgoritmos();
+            var g = CriarGrafo();
+
+            var ida = motor.VerificarConectividade(g, 1, 4);
+            var volta = motor.VerificarConectividade(g, 4, 1);
+            var bidirecionalSemVolta = motor.VerificarConectividade(g, 1, 4, bidirecional: true);
+
+            Assert.IsTrue(ida.Conectado);
+            Assert.IsFalse(volta.Conectado);
+            Assert.IsFalse(bidirecionalSemVolta.Conectado);
+
+            g.AdicionarAresta(new Aresta(g.ObterVertice(4)!, g.ObterVertice(1)!, 4, 60, "Rua", 1));
+            var bidirecionalComVolta = motor.VerificarConectividade(g, 1, 4, bidirecional: true);
+
+            Assert.IsTrue(bidirecionalComVolta.Conectado);
+        }
+
+        [TestMethod()]
+        public void CalcularCaminhoParaDestinoInalcancavelRetornaInfinitoECaminhoVazio()
+        {
+            var motor = new MotorDeAlgoritmos();
+
+            var r = motor.CalcularCaminho(CriarGrafo(), 4, 1, ETipoPeso.Distancia);
+
+            Assert.AreEqual(double.PositiveInfinity, r.DistanciaAte(1));
+            Assert.AreEqual(0, r.CaminhoAte(1).Count);
+        }
+
+        [TestMethod()]
+        public void ResolverRotaComRetornarAOrigemFalhaQuandoPoiNaoTemVolta()
+        {
+            var motor = new MotorDeAlgoritmos();
+            var pois = new List<long> { 2, 4 };
+
+            var r = motor.ResolverRota(
+                CriarGrafo(), 1, pois, ETipoPeso.Distancia, retornarAOrigem: true);
+
+            Assert.AreEqual(double.PositiveInfinity, r.CustoTotal);
+            CollectionAssert.Contains(r.Ordem.ToList(), 2L);
+            CollectionAssert.Contains(r.Ordem.ToList(), 4L);
+        }
     }
 }
