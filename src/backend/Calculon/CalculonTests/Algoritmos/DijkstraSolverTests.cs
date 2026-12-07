@@ -1,6 +1,7 @@
-using Microsoft.VisualStudio.TestTools.UnitTesting;
-using Calculon.Core;
 using Calculon.Algoritmos;
+using Calculon.Core;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System.Linq;
 
 namespace Calculon.Algoritmos.Tests
 {
@@ -33,10 +34,10 @@ namespace Calculon.Algoritmos.Tests
             g.AdicionarVertice(v4);
             g.AdicionarVertice(v5);
 
-            g.AdicionarAresta(new Aresta(v1, v2, 10, 1, 60, "Rua", 1));
-            g.AdicionarAresta(new Aresta(v1, v3, 3, 10, 60, "Rua", 1));
-            g.AdicionarAresta(new Aresta(v3, v2, 2, 10, 60, "Rua", 1));
-            g.AdicionarAresta(new Aresta(v2, v4, 1, 1, 60, "Rua", 1));
+            g.AdicionarAresta(new Aresta(v1, v2, 10, 60, "Rua", 1));
+            g.AdicionarAresta(new Aresta(v1, v3, 3, 60, "Rua", 1));
+            g.AdicionarAresta(new Aresta(v3, v2, 2, 60, "Rua", 1));
+            g.AdicionarAresta(new Aresta(v2, v4, 1, 60, "Rua", 1));
 
             return g;
         }
@@ -62,8 +63,8 @@ namespace Calculon.Algoritmos.Tests
 
             var r = (ResultadoCaminhoMinimo)solver.Executar(CriarGrafo(), 1);
 
-            Assert.AreEqual(2.0, r.DistanciaAte(4));  // 1->2->4
-            CollectionAssert.AreEqual(new List<long> { 1, 2, 4 }, r.CaminhoAte(4));
+            Assert.AreEqual(0.1, r.DistanciaAte(4));  // 1->3->2->4
+            CollectionAssert.AreEqual(new List<long> { 1, 3, 2, 4 }, r.CaminhoAte(4));
         }
 
         [TestMethod()]
