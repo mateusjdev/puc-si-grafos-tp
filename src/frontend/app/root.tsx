@@ -41,6 +41,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
   );
 }
 
+export function HydrateFallback() {
+  return (
+    <div className="flex h-dvh w-screen items-center justify-center bg-white text-sm text-gray-600 dark:bg-gray-950 dark:text-gray-300">
+      Carregando Calculon...
+    </div>
+  );
+}
+
 export default function App() {
   return <Outlet />;
 }

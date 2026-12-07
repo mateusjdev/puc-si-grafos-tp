@@ -4,8 +4,10 @@
   "type": "module",
   "scripts": {
     "build": "react-router build",
+    "build:wwwroot": "pnpm build && pnpm sync:wwwroot",
     "dev": "react-router dev",
     "start": "react-router-serve ./build/server/index.js",
+    "sync:wwwroot": "node scripts/sync-wwwroot.mjs --force",
     "typecheck": "react-router typegen && tsc"
   },
   "dependencies": {
