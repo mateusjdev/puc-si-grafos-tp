@@ -16,6 +16,14 @@ export interface MapBounds {
 
 export type MapCenter = MapCoordinates | [number, number];
 
+export interface MapFitBoundsOptions {
+  paddingTopLeft?: [number, number];
+  paddingBottomRight?: [number, number];
+  maxZoom?: number;
+  animate?: boolean;
+  duration?: number;
+}
+
 export interface MapProps {
   /** Initial or controlled center coordinates. Defaults to Belo Horizonte. */
   center?: MapCenter;
@@ -23,6 +31,8 @@ export interface MapProps {
   zoom?: number;
   /** Geographic bounds to fit the map viewport automatically. */
   bounds?: MapBounds;
+  /** Options applied when fitting the map to `bounds`. */
+  boundsOptions?: MapFitBoundsOptions;
   /** Marked POIs to render as 1 km range circles (resolving) or exact numbered markers (resolved). */
   pois?: PoiItem[];
   /** Route polyline coordinates to render on the map. */
@@ -48,6 +58,42 @@ function toLatLngTuple(center: MapCenter): [number, number] {
     return center;
   }
   return [center.latitude, center.longitude];
+}
+
+function applyFitBounds(
+  map: Leaflet.Map,
+  bounds: MapBounds,
+  options?: MapFitBoundsOptions,
+) {
+  const size = map.getSize();
+  const topLeft = options?.paddingTopLeft ?? [32, 32];
+  const bottomRight = options?.paddingBottomRight ?? [32, 32];
+
+  const horizontalFits = topLeft[0] + bottomRight[0] < size.x - 80;
+  const verticalFits = topLeft[1] + bottomRight[1] < size.y - 80;
+
+  const safeTopLeft: [number, number] = [
+    horizontalFits ? topLeft[0] : 32,
+    verticalFits ? topLeft[1] : 32,
+  ];
+  const safeBottomRight: [number, number] = [
+    horizontalFits ? bottomRight[0] : 32,
+    verticalFits ? bottomRight[1] : 32,
+  ];
+
+  map.fitBounds(
+    [
+      [bounds.minLat, bounds.minLong],
+      [bounds.maxLat, bounds.maxLong],
+    ],
+    {
+      paddingTopLeft: safeTopLeft,
+      paddingBottomRight: safeBottomRight,
+      maxZoom: options?.maxZoom,
+      animate: options?.animate,
+      duration: options?.duration,
+    },
+  );
 }
 
 function getMarkerColor(index: number): string {
@@ -91,6 +137,7 @@ export function Map({
   center,
   zoom = DEFAULT_ZOOM,
   bounds,
+  boundsOptions,
   pois = [],
   routePath = [],
   className = "",
@@ -112,6 +159,8 @@ export function Map({
   const initialCenterRef = useRef(center ? toLatLngTuple(center) : DEFAULT_CENTER);
   const initialZoomRef = useRef(zoom);
   const initialBoundsRef = useRef(bounds);
+  const boundsOptionsRef = useRef(boundsOptions);
+  boundsOptionsRef.current = boundsOptions;
   const isFirstViewEffectRef = useRef(true);
 
   useEffect(() => {
@@ -148,11 +197,7 @@ export function Map({
       const poiGroup = L.layerGroup().addTo(mapInstance);
 
       if (initialBoundsRef.current) {
-        const b = initialBoundsRef.current;
-        mapInstance.fitBounds([
-          [b.minLat, b.minLong],
-          [b.maxLat, b.maxLong],
-        ]);
+        applyFitBounds(mapInstance, initialBoundsRef.current, boundsOptionsRef.current);
       }
 
       mapInstance.on("click", (event: Leaflet.LeafletMouseEvent) => {
@@ -220,10 +265,7 @@ export function Map({
       return;
     }
 
-    map.fitBounds([
-      [bounds.minLat, bounds.minLong],
-      [bounds.maxLat, bounds.maxLong],
-    ]);
+    applyFitBounds(map, bounds, boundsOptionsRef.current);
   }, [bounds]);
 
   useEffect(() => {
