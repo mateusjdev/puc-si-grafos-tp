@@ -4,10 +4,10 @@ import { Map, type MapBounds, type MapFitBoundsOptions } from "~/components/Map"
 import { MetricsPanel } from "~/components/MetricsPanel";
 import { PoiPanel } from "~/components/PoiPanel";
 import {
-  buscarVerticeMaisProximoMock,
-  calcularRotaMock,
-  obterInfoMapaMock,
-} from "~/services/mapApiMock";
+  buscarVerticeMaisProximo,
+  calcularRota,
+  obterInfoMapa,
+} from "~/services/mapApi";
 import type {
   AlgoritmoRota,
   Coordenadas,
@@ -81,15 +81,21 @@ export default function Home() {
   useEffect(() => {
     let isCancelled = false;
 
-    void obterInfoMapaMock().then((info) => {
-      if (isCancelled) {
-        return;
-      }
-      setMapInfo(info);
-      if (poiCountRef.current === 0 && routeRequestIdRef.current === 0) {
-        setMapBounds(info.boundingBox);
-      }
-    });
+    void obterInfoMapa()
+      .then((info) => {
+        if (isCancelled) {
+          return;
+        }
+        setMapInfo(info);
+        if (poiCountRef.current === 0 && routeRequestIdRef.current === 0) {
+          setMapBounds(info.boundingBox);
+        }
+      })
+      .catch((error) => {
+        if (!isCancelled) {
+          console.error("Erro ao obter informações do mapa:", error);
+        }
+      });
 
     return () => {
       isCancelled = true;
@@ -119,7 +125,7 @@ export default function Home() {
       setIsCalculatingRoute(true);
 
       try {
-        const resultado = await calcularRotaMock(vertices, {
+        const resultado = await calcularRota(vertices, {
           criterio: selectedCriterio,
           algoritmo: selectedAlgoritmo,
         });
@@ -177,7 +183,7 @@ export default function Home() {
 
       setPois((prev) => [...prev, newPoi]);
 
-      void buscarVerticeMaisProximoMock(coordinates)
+      void buscarVerticeMaisProximo(coordinates)
         .then((vertice) => {
           setPois((prev) =>
             prev.map((item) =>

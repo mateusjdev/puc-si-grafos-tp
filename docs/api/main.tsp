@@ -14,7 +14,10 @@ model Coordenadas {
 
 model VerticeDTO {
     id: int64;
+    latitude: double;
+    longitude: double;
     coordenadas: Coordenadas;
+    nomeRua?: string;
 }
 
 model MetricasDTO {
@@ -22,6 +25,16 @@ model MetricasDTO {
     verticesVisitados: long;
     arestasExploradas: long;
     memoriaEstimadaKB: double;
+    tempoTotalRequisicaoMs?: double;
+    conectividadeAlgoritmo?: "BFS" | "DFS";
+}
+
+model CalcularRotaRequestDTO {
+    verticeIds?: long[];
+    pontos?: Coordenadas[];
+    criterio?: "Distancia" | "Tempo";
+    algoritmo?: "Dijkstra" | "BellmanFord";
+    retornarAOrigem?: boolean;
 }
 
 model RotaCalculadaDTO {
@@ -31,14 +44,19 @@ model RotaCalculadaDTO {
     distanciaTotalMetros: double;
     tempoTotalSegundos: double;
     caminho: Coordenadas[];
+    ordemVertices: long[];
     metricas: MetricasDTO;
+    algoritmo: string;
+    criterio: string;
 }
 
 model RotaInvalidaDTO {
     @statusCode statusCode: 400;
     sucesso: false;
     conectado: false;
-    mensagem: "Origem e destino estão em componentes desconectados do mapa urbano.";
+    mensagem: string;
+    algoritmo: string;
+    criterio: string;
 }
 
 model BoundingBox {
@@ -59,12 +77,11 @@ model InfoMapaDTO {
 
 // TODO: ListarPOIs()
 // TODO: PesquisarPOIs()
+@route("/api")
 interface Mapa {
-    // TODO: Critério
-    // TODO: Algoritmo
     @post
     @route("/calcular-rota")
-    CalcularRota(@body pontos: Coordenadas[]): RotaCalculadaDTO | RotaInvalidaDTO;
+    CalcularRota(@body request: CalcularRotaRequestDTO): RotaCalculadaDTO | RotaInvalidaDTO;
 
     @get
     @route("/obter-info-mapa")
@@ -72,5 +89,5 @@ interface Mapa {
 
     @get
     @route("/no-mais-proximo")
-    NoMaisProximo(@query coordenada: Coordenadas): VerticeDTO;
+    NoMaisProximo(@query latitude: double, @query longitude: double): VerticeDTO;
 }

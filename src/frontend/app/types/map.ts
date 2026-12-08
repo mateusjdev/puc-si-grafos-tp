@@ -53,12 +53,21 @@ export interface MetricasDTO {
   conectividadeAlgoritmo?: "BFS" | "DFS";
 }
 
+export interface CalcularRotaRequestDTO {
+  verticeIds?: number[];
+  pontos?: Coordenadas[];
+  criterio?: TipoPeso;
+  algoritmo?: AlgoritmoRota;
+  retornarAOrigem?: boolean;
+}
+
 export interface RotaCalculadaDTO {
   sucesso: true;
   conectado: true;
   distanciaTotalMetros: number;
   tempoTotalSegundos: number;
   caminho: Coordenadas[];
+  ordemVertices?: number[];
   metricas: MetricasDTO;
   algoritmo: AlgoritmoRota;
   criterio: TipoPeso;
