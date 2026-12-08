@@ -59,6 +59,48 @@ namespace Calculon.Controllers
         }
 
         /// <summary>
+        /// Retorna todos os vértices e arestas atualmente carregados na memória do grafo.
+        /// </summary>
+        [HttpGet("malha-carregada")]
+        [ProducesResponseType(typeof(MalhaCarregadaDTO), StatusCodes.Status200OK)]
+        public ActionResult<MalhaCarregadaDTO> ObterMalhaCarregada()
+        {
+            List<VerticeMalhaDTO> verticesDto;
+            List<ArestaMalhaDTO> arestasDto;
+
+            lock (MapaSyncLock)
+            {
+                List<Vertice> vertices = _grafo.ObterVertices();
+                List<Aresta> arestas = _grafo.ObterArestas();
+
+                verticesDto = new List<VerticeMalhaDTO>(vertices.Count);
+                foreach (Vertice vertice in vertices)
+                {
+                    verticesDto.Add(new VerticeMalhaDTO(
+                        vertice.Id,
+                        vertice.Latitude,
+                        vertice.Longitude));
+                }
+
+                arestasDto = new List<ArestaMalhaDTO>(arestas.Count);
+                foreach (Aresta aresta in arestas)
+                {
+                    arestasDto.Add(new ArestaMalhaDTO(
+                        aresta.Origem.Id,
+                        aresta.Destino.Id));
+                }
+            }
+
+            var resposta = new MalhaCarregadaDTO(
+                TotalVertices: verticesDto.Count,
+                TotalArestas: arestasDto.Count,
+                Vertices: verticesDto,
+                Arestas: arestasDto);
+
+            return Ok(resposta);
+        }
+
+        /// <summary>
         /// Localiza o vértice do grafo geograficamente mais próximo das coordenadas informadas.
         /// </summary>
         [HttpGet("no-mais-proximo")]

@@ -1,6 +1,6 @@
 import type * as Leaflet from "leaflet";
 import { useEffect, useRef, useState } from "react";
-import type { Coordenadas, PoiItem } from "~/types/map";
+import type { Coordenadas, MalhaCarregadaDTO, PoiItem } from "~/types/map";
 
 export interface MapCoordinates {
   latitude: number;
@@ -37,6 +37,10 @@ export interface MapProps {
   pois?: PoiItem[];
   /** Route polyline coordinates to render on the map. */
   routePath?: Coordenadas[];
+  /** Loaded graph mesh (vertices and edges) currently in backend memory. */
+  loadedMesh?: MalhaCarregadaDTO | null;
+  /** Whether to display the loaded graph mesh overlay on the map. */
+  showLoadedMesh?: boolean;
   /** Additional CSS classes for the map container element. */
   className?: string;
   /** Callback invoked when the user clicks on the map. */
@@ -48,6 +52,7 @@ export interface MapProps {
 const DEFAULT_CENTER: [number, number] = [-19.9191, -43.9386];
 const DEFAULT_ZOOM = 13;
 const POI_RANGE_RADIUS_METERS = 1000;
+const MESH_VERTICES_MIN_ZOOM = 16;
 
 const OSM_TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const OSM_ATTRIBUTION =
@@ -140,6 +145,8 @@ export function Map({
   boundsOptions,
   pois = [],
   routePath = [],
+  loadedMesh = null,
+  showLoadedMesh = false,
   className = "",
   onClick,
   onMapReady,
@@ -147,9 +154,13 @@ export function Map({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<Leaflet.Map | null>(null);
   const leafletRef = useRef<typeof Leaflet | null>(null);
+  const meshCanvasRendererRef = useRef<Leaflet.Canvas | null>(null);
+  const meshEdgesLayerGroupRef = useRef<Leaflet.LayerGroup | null>(null);
+  const meshVerticesLayerGroupRef = useRef<Leaflet.LayerGroup | null>(null);
   const poiLayerGroupRef = useRef<Leaflet.LayerGroup | null>(null);
   const routeLayerGroupRef = useRef<Leaflet.LayerGroup | null>(null);
   const [isMapReady, setIsMapReady] = useState(false);
+  const [currentZoom, setCurrentZoom] = useState(zoom);
 
   const onClickRef = useRef(onClick);
   const onMapReadyRef = useRef(onMapReady);
@@ -193,12 +204,21 @@ export function Map({
       L.control.zoom({ position: "bottomright" }).addTo(mapInstance);
       L.control.scale({ position: "bottomleft", imperial: false }).addTo(mapInstance);
 
+      const meshCanvasRenderer = L.canvas({ padding: 0.5 });
+      const meshEdgesGroup = L.layerGroup().addTo(mapInstance);
+      const meshVerticesGroup = L.layerGroup().addTo(mapInstance);
       const routeGroup = L.layerGroup().addTo(mapInstance);
       const poiGroup = L.layerGroup().addTo(mapInstance);
 
       if (initialBoundsRef.current) {
         applyFitBounds(mapInstance, initialBoundsRef.current, boundsOptionsRef.current);
       }
+
+      mapInstance.on("zoomend", () => {
+        if (mapInstance) {
+          setCurrentZoom(mapInstance.getZoom());
+        }
+      });
 
       mapInstance.on("click", (event: Leaflet.LeafletMouseEvent) => {
         onClickRef.current?.({
@@ -215,8 +235,12 @@ export function Map({
 
       leafletRef.current = L;
       mapRef.current = mapInstance;
+      meshCanvasRendererRef.current = meshCanvasRenderer;
+      meshEdgesLayerGroupRef.current = meshEdgesGroup;
+      meshVerticesLayerGroupRef.current = meshVerticesGroup;
       routeLayerGroupRef.current = routeGroup;
       poiLayerGroupRef.current = poiGroup;
+      setCurrentZoom(mapInstance.getZoom());
       setIsMapReady(true);
       onMapReadyRef.current?.(mapInstance);
     }
@@ -231,6 +255,9 @@ export function Map({
       }
       leafletRef.current = null;
       mapRef.current = null;
+      meshCanvasRendererRef.current = null;
+      meshEdgesLayerGroupRef.current = null;
+      meshVerticesLayerGroupRef.current = null;
       routeLayerGroupRef.current = null;
       poiLayerGroupRef.current = null;
       setIsMapReady(false);
@@ -341,6 +368,81 @@ export function Map({
       interactive: false,
     }).addTo(routeGroup);
   }, [isMapReady, routePath]);
+
+  useEffect(() => {
+    const L = leafletRef.current;
+    const edgesGroup = meshEdgesLayerGroupRef.current;
+    const canvasRenderer = meshCanvasRendererRef.current;
+    if (!isMapReady || !L || !edgesGroup || !canvasRenderer) {
+      return;
+    }
+
+    edgesGroup.clearLayers();
+
+    if (!showLoadedMesh || !loadedMesh || loadedMesh.arestas.length === 0) {
+      return;
+    }
+
+    const vertexCoords = new globalThis.Map<number, [number, number]>();
+    for (const vertice of loadedMesh.vertices) {
+      vertexCoords.set(vertice.id, [vertice.latitude, vertice.longitude]);
+    }
+
+    const drawnSegments = new Set<string>();
+    for (const aresta of loadedMesh.arestas) {
+      const minId = aresta.origemId < aresta.destinoId ? aresta.origemId : aresta.destinoId;
+      const maxId = aresta.origemId < aresta.destinoId ? aresta.destinoId : aresta.origemId;
+      const segmentKey = `${minId}-${maxId}`;
+      if (drawnSegments.has(segmentKey)) {
+        continue;
+      }
+      drawnSegments.add(segmentKey);
+
+      const origem = vertexCoords.get(aresta.origemId);
+      const destino = vertexCoords.get(aresta.destinoId);
+      if (!origem || !destino) {
+        continue;
+      }
+
+      L.polyline([origem, destino], {
+        renderer: canvasRenderer,
+        color: "#64748b",
+        weight: 1.5,
+        opacity: 0.55,
+        interactive: false,
+      }).addTo(edgesGroup);
+    }
+  }, [isMapReady, loadedMesh, showLoadedMesh]);
+
+  const shouldShowMeshVertices =
+    showLoadedMesh && currentZoom >= MESH_VERTICES_MIN_ZOOM;
+
+  useEffect(() => {
+    const L = leafletRef.current;
+    const verticesGroup = meshVerticesLayerGroupRef.current;
+    const canvasRenderer = meshCanvasRendererRef.current;
+    if (!isMapReady || !L || !verticesGroup || !canvasRenderer) {
+      return;
+    }
+
+    verticesGroup.clearLayers();
+
+    if (!shouldShowMeshVertices || !loadedMesh || loadedMesh.vertices.length === 0) {
+      return;
+    }
+
+    for (const vertice of loadedMesh.vertices) {
+      L.circleMarker([vertice.latitude, vertice.longitude], {
+        renderer: canvasRenderer,
+        radius: 2.5,
+        color: "#475569",
+        fillColor: "#94a3b8",
+        fillOpacity: 0.7,
+        weight: 1,
+        interactive: false,
+      }).addTo(verticesGroup);
+    }
+  }, [isMapReady, loadedMesh, shouldShowMeshVertices]);
 
   return (
     <div

@@ -7,11 +7,13 @@ import {
   buscarVerticeMaisProximo,
   calcularRota,
   obterInfoMapa,
+  obterMalhaCarregada,
 } from "~/services/mapApi";
 import type {
   AlgoritmoRota,
   Coordenadas,
   InfoMapaDTO,
+  MalhaCarregadaDTO,
   PoiItem,
   ResultadoRota,
   TipoPeso,
@@ -73,10 +75,47 @@ export default function Home() {
   const [mapBounds, setMapBounds] = useState<MapBounds | undefined>(undefined);
   const [isCalculatingRoute, setIsCalculatingRoute] = useState(false);
   const [isMetricsExpanded, setIsMetricsExpanded] = useState(false);
+  const [showLoadedMesh, setShowLoadedMesh] = useState(false);
+  const [loadedMesh, setLoadedMesh] = useState<MalhaCarregadaDTO | null>(null);
+  const [isLoadingMesh, setIsLoadingMesh] = useState(false);
 
   const poiCountRef = useRef(0);
   const nextLocalIdRef = useRef(1);
   const routeRequestIdRef = useRef(0);
+  const meshRequestIdRef = useRef(0);
+  const showLoadedMeshRef = useRef(false);
+  showLoadedMeshRef.current = showLoadedMesh;
+
+  const refreshLoadedMesh = useCallback(async () => {
+    const requestId = ++meshRequestIdRef.current;
+    setIsLoadingMesh(true);
+
+    try {
+      const malha = await obterMalhaCarregada();
+      if (requestId === meshRequestIdRef.current) {
+        setLoadedMesh(malha);
+      }
+    } catch (error) {
+      if (requestId === meshRequestIdRef.current) {
+        console.error("Erro ao carregar malha do grafo:", error);
+      }
+    } finally {
+      if (requestId === meshRequestIdRef.current) {
+        setIsLoadingMesh(false);
+      }
+    }
+  }, []);
+
+  const handleToggleLoadedMesh = useCallback(() => {
+    setShowLoadedMesh((prev) => {
+      const next = !prev;
+      showLoadedMeshRef.current = next;
+      if (next) {
+        void refreshLoadedMesh();
+      }
+      return next;
+    });
+  }, [refreshLoadedMesh]);
 
   useEffect(() => {
     let isCancelled = false;
@@ -160,9 +199,12 @@ export default function Home() {
         if (requestId === routeRequestIdRef.current) {
           setIsCalculatingRoute(false);
         }
+        if (showLoadedMeshRef.current) {
+          void refreshLoadedMesh();
+        }
       }
     },
-    [],
+    [refreshLoadedMesh],
   );
 
   const handleMapClick = useCallback(
@@ -192,6 +234,9 @@ export default function Home() {
                 : item,
             ),
           );
+          if (showLoadedMeshRef.current) {
+            void refreshLoadedMesh();
+          }
         })
         .catch(() => {
           // If vertex lookup fails, remove the unresolved POI so the user can retry.
@@ -202,7 +247,7 @@ export default function Home() {
           });
         });
     },
-    [resetRoute],
+    [refreshLoadedMesh, resetRoute],
   );
 
   const handleRemovePoi = useCallback(
@@ -271,10 +316,46 @@ export default function Home() {
       <Map
         pois={pois}
         routePath={routePath}
+        loadedMesh={loadedMesh}
+        showLoadedMesh={showLoadedMesh}
         bounds={mapBounds}
         boundsOptions={ROUTE_FIT_BOUNDS_OPTIONS}
         onClick={handleMapClick}
       />
+
+      <div className="pointer-events-none absolute top-4 right-4 z-[1000] flex flex-col items-end gap-2">
+        <button
+          type="button"
+          onClick={handleToggleLoadedMesh}
+          aria-pressed={showLoadedMesh}
+          className={`pointer-events-auto flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-lg backdrop-blur-md transition-colors ${
+            showLoadedMesh
+              ? "border-slate-700 bg-slate-900/90 text-white hover:bg-slate-800/95"
+              : "border-slate-200/90 bg-white/95 text-slate-700 hover:bg-slate-50"
+          }`}
+        >
+          <span
+            aria-hidden="true"
+            className={`inline-block h-2 w-2 rounded-full ${
+              showLoadedMesh ? "bg-emerald-400" : "bg-slate-400"
+            }`}
+          />
+          <span>{showLoadedMesh ? "Ocultar malha" : "Exibir malha"}</span>
+          {isLoadingMesh && (
+            <span className="text-[11px] font-normal opacity-75">
+              Carregando...
+            </span>
+          )}
+        </button>
+
+        {showLoadedMesh && loadedMesh && (
+          <div className="pointer-events-auto rounded-lg border border-slate-200/90 bg-white/95 px-3 py-1.5 text-[11px] font-medium text-slate-600 shadow-md backdrop-blur-md">
+            {loadedMesh.totalVertices === 0
+              ? "Nenhum chunk carregado ainda"
+              : `${loadedMesh.totalVertices.toLocaleString("pt-BR")} vértices · ${loadedMesh.totalArestas.toLocaleString("pt-BR")} arestas`}
+          </div>
+        )}
+      </div>
 
       <aside
         aria-label="Painel lateral de controle e métricas"

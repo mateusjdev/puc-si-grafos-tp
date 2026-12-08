@@ -3,6 +3,7 @@ import type {
   CalcularRotaRequestDTO,
   Coordenadas,
   InfoMapaDTO,
+  MalhaCarregadaDTO,
   ResultadoRota,
   RotaInvalidaDTO,
   TipoPeso,
@@ -54,6 +55,24 @@ export async function obterInfoMapa(): Promise<InfoMapaDTO> {
   }
 
   return (await response.json()) as InfoMapaDTO;
+}
+
+/**
+ * Obtém todos os vértices e arestas atualmente carregados na memória do grafo (`GET /api/malha-carregada`).
+ */
+export async function obterMalhaCarregada(): Promise<MalhaCarregadaDTO> {
+  const response = await fetch(buildApiUrl("/malha-carregada"), {
+    method: "GET",
+    headers: { Accept: "application/json" },
+  });
+
+  if (!response.ok) {
+    throw new Error(
+      `Falha ao carregar malha do grafo (HTTP ${response.status}).`,
+    );
+  }
+
+  return (await response.json()) as MalhaCarregadaDTO;
 }
 
 /**

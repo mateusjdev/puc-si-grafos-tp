@@ -36,6 +36,24 @@ export interface InfoMapaDTO {
   boundingBox: BoundingBox;
 }
 
+export interface VerticeMalhaDTO {
+  id: number;
+  latitude: number;
+  longitude: number;
+}
+
+export interface ArestaMalhaDTO {
+  origemId: number;
+  destinoId: number;
+}
+
+export interface MalhaCarregadaDTO {
+  totalVertices: number;
+  totalArestas: number;
+  vertices: VerticeMalhaDTO[];
+  arestas: ArestaMalhaDTO[];
+}
+
 export interface MetricasDTO {
   tempoExecucaoMs: number;
   verticesVisitados: number;

@@ -75,6 +75,25 @@ model InfoMapaDTO {
     boundingBox: BoundingBox;
 }
 
+model VerticeMalhaDTO {
+    id: long;
+    latitude: double;
+    longitude: double;
+}
+
+model ArestaMalhaDTO {
+    origemId: long;
+    destinoId: long;
+}
+
+model MalhaCarregadaDTO {
+    @statusCode statusCode: 200;
+    totalVertices: long;
+    totalArestas: long;
+    vertices: VerticeMalhaDTO[];
+    arestas: ArestaMalhaDTO[];
+}
+
 // TODO: ListarPOIs()
 // TODO: PesquisarPOIs()
 @route("/api")
@@ -90,4 +109,8 @@ interface Mapa {
     @get
     @route("/no-mais-proximo")
     NoMaisProximo(@query latitude: double, @query longitude: double): VerticeDTO;
+
+    @get
+    @route("/malha-carregada")
+    ObterMalhaCarregada(): MalhaCarregadaDTO;
 }
