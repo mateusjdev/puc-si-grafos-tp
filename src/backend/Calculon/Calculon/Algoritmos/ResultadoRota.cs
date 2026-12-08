@@ -21,10 +21,13 @@ namespace Calculon.Algoritmos
         /// </summary>
         public double CustoTotal { get; private set; }
 
-        public ResultadoRota(IReadOnlyList<long> ordem, double custoTotal)
+        public bool CicloNegativo { get; private set; }
+
+        public ResultadoRota(IReadOnlyList<long> ordem, double custoTotal, bool cicloNegativo = false)
         {
             Ordem = ordem;
             CustoTotal = custoTotal;
+            CicloNegativo = cicloNegativo;
         }
     }
 }

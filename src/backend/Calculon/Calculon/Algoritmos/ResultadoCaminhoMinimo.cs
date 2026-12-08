@@ -62,6 +62,11 @@ namespace Calculon.Algoritmos
         {
             var caminho = new List<long>();
 
+            if (CicloNegativo)
+            {
+                return caminho;
+            }
+
             // Destino inalcançável (e diferente da própria origem).
             if (destino != Origem && !Pred.ContainsKey(destino))
             {

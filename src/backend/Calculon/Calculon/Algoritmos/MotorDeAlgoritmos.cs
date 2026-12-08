@@ -25,12 +25,14 @@ namespace Calculon.Algoritmos
         }
 
         /// <summary>
-        /// Calcula o caminho mínimo entre dois vértices usando o Dijkstra,
-        /// otimizando por distância ou por tempo. Executa pré-checagem de
-        /// conectividade por DFS antes de acionar o Dijkstra.
+        /// Calcula o caminho mínimo entre dois vértices usando Dijkstra ou
+        /// Bellman-Ford, otimizando por distância ou por tempo. Executa
+        /// pré-checagem de conectividade por DFS antes de acionar o algoritmo.
         /// </summary>
         public ResultadoCaminhoMinimo CalcularCaminho(
-            Grafo g, long origem, long destino, ETipoPeso tipo)
+            Grafo g, long origem, long destino, ETipoPeso tipo,
+            ETipoAlgoritmoCaminhoMinimo algoritmo = ETipoAlgoritmoCaminhoMinimo.Dijkstra,
+            MetricasProfiler? metricasProfiler = null)
         {
             var conectividade = VerificarConectividade(g, origem, destino);
             if (!conectividade.Conectado)
@@ -41,8 +43,12 @@ namespace Calculon.Algoritmos
                     new Dictionary<long, long>());
             }
 
-            IAlgoritmo algoritmo = new DijkstraSolver(tipo, destino);
-            return (ResultadoCaminhoMinimo)algoritmo.Executar(g, origem);
+            IAlgoritmo solver = FabricaAlgoritmosCaminhoMinimo.Criar(
+                tipo,
+                algoritmo,
+                destino,
+                metricasProfiler);
+            return (ResultadoCaminhoMinimo)solver.Executar(g, origem);
         }
 
         /// <summary>
@@ -54,7 +60,9 @@ namespace Calculon.Algoritmos
         /// </summary>
         public ResultadoRota ResolverRota(
             Grafo g, long origem, IReadOnlyList<long> pois, ETipoPeso tipo,
-            bool retornarAOrigem = false)
+            bool retornarAOrigem = false,
+            ETipoAlgoritmoCaminhoMinimo algoritmo = ETipoAlgoritmoCaminhoMinimo.Dijkstra,
+            MetricasProfiler? metricasProfiler = null)
         {
             var poisUnicos = new List<long>();
             var vistos = new HashSet<long> { origem };
@@ -76,8 +84,8 @@ namespace Calculon.Algoritmos
                 }
             }
 
-            IAlgoritmo algoritmo = new VrpTspOptimizer(tipo, pois, retornarAOrigem);
-            return (ResultadoRota)algoritmo.Executar(g, origem);
+            IAlgoritmo solver = new VrpTspOptimizer(tipo, pois, retornarAOrigem, algoritmo, metricasProfiler);
+            return (ResultadoRota)solver.Executar(g, origem);
         }
 
         /// <summary>

@@ -10,6 +10,9 @@ namespace Calculon.Geoprocessamento
     {
         private readonly Grafo _grafo;
         private readonly ChunkLoader _cl;
+        private readonly object _kdTreeSync = new();
+        private KdTree? _kdTree;
+        private int _verticesIndexados = -1;
 
         public SpatialNearestNodeFinder(Grafo grafo, ChunkLoader chunkLoader)
         {
@@ -31,25 +34,18 @@ namespace Calculon.Geoprocessamento
 
             _cl.EnsureLoaded(coordenada);
 
-            Vertice? maisProximo = null;
-            double menorDistancia = double.PositiveInfinity;
-
-            foreach (Vertice vertice in _grafo.ObterVertices())
+            lock (_kdTreeSync)
             {
-                double distancia = CalculoGeodesico.CalcularDistanciaHaversineMetros(
-                    coordenada.Latitude,
-                    coordenada.Longitude,
-                    vertice.Latitude,
-                    vertice.Longitude);
-
-                if (distancia < menorDistancia)
+                int totalVertices = _grafo.TotalVertices;
+                if (_kdTree is null || _verticesIndexados != totalVertices)
                 {
-                    menorDistancia = distancia;
-                    maisProximo = vertice;
+                    List<Vertice> vertices = _grafo.ObterVertices();
+                    _kdTree = new KdTree(vertices);
+                    _verticesIndexados = totalVertices;
                 }
-            }
 
-            return maisProximo;
+                return _kdTree.FindNearest(coordenada);
+            }
         }
     }
 }

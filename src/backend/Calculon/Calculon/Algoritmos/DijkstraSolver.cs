@@ -18,16 +18,21 @@ namespace Calculon.Algoritmos
     {
         private readonly ETipoPeso tipoPeso;
         private readonly long? destino;
+        private readonly MetricasProfiler? metricasProfiler;
 
         /// <param name="tipoPeso">Critério de otimização: distância ou tempo.</param>
         /// <param name="destino">
         /// Se informado, a busca encerra assim que o destino entra em S
         /// (parada antecipada). Se nulo, calcula a árvore completa a partir da origem.
         /// </param>
-        public DijkstraSolver(ETipoPeso tipoPeso, long? destino = null)
+        public DijkstraSolver(
+            ETipoPeso tipoPeso,
+            long? destino = null,
+            MetricasProfiler? metricasProfiler = null)
         {
             this.tipoPeso = tipoPeso;
             this.destino = destino;
+            this.metricasProfiler = metricasProfiler;
         }
 
         public Resultado Executar(Grafo g, long origem)
@@ -39,6 +44,7 @@ namespace Calculon.Algoritmos
                     nameof(origem));
             }
 
+            using var medicao = metricasProfiler?.IniciarMedicao();
             var dist = new Dictionary<long, double>();
             var pred = new Dictionary<long, long>();
 
@@ -55,6 +61,7 @@ namespace Calculon.Algoritmos
             // Início: S = { origem }, com distância definitiva 0.
             dist[origem] = 0.0;
             explorado[indice[origem]] = true;
+            metricasProfiler?.RegistrarVerticeVisitado();
             long ultimo = origem;
 
             // haFronteira fica falso quando o corte esvazia (todos os vértices
@@ -69,6 +76,7 @@ namespace Calculon.Algoritmos
                 long melhorV = -1;
                 long melhorW = -1;
                 double melhorEstimativa = double.PositiveInfinity;
+                var melhorEstimativaPorVertice = new Dictionary<long, double>();
 
                 for (int i = 0; i < n; i++)
                 {
@@ -80,6 +88,7 @@ namespace Calculon.Algoritmos
 
                         foreach (Aresta aresta in g.ObterVizinhos(v))
                         {
+                            metricasProfiler?.RegistrarArestaExplorada();
                             double peso = aresta.GetPeso(tipoPeso);
 
                             if (peso < 0)
@@ -95,6 +104,13 @@ namespace Calculon.Algoritmos
                             if (!explorado[indice[w]])
                             {
                                 double estimativa = distV + peso;
+                                if (!melhorEstimativaPorVertice.TryGetValue(w, out double estimativaAnterior) ||
+                                    estimativa < estimativaAnterior)
+                                {
+                                    melhorEstimativaPorVertice[w] = estimativa;
+                                    metricasProfiler?.RegistrarRelaxamentoBemSucedido();
+                                }
+
                                 if (estimativa < melhorEstimativa)
                                 {
                                     melhorEstimativa = estimativa;
@@ -119,6 +135,7 @@ namespace Calculon.Algoritmos
                     dist[melhorW] = melhorEstimativa;
                     pred[melhorW] = melhorV;
                     explorado[indice[melhorW]] = true;
+                    metricasProfiler?.RegistrarVerticeVisitado();
                     ultimo = melhorW;
                 }
             }

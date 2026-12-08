@@ -113,6 +113,8 @@ namespace Calculon.Controllers.Tests
             Assert.AreEqual("Distancia", rota.Criterio);
             Assert.AreEqual("DFS", rota.Metricas.ConectividadeAlgoritmo);
             Assert.IsTrue(rota.Metricas.VerticesVisitados > 0);
+            Assert.IsTrue(rota.Metricas.ArestasExploradas > 0);
+            Assert.IsTrue(rota.Metricas.RelaxamentosBemSucedidos > 0);
         }
 
         [TestMethod]
@@ -186,7 +188,7 @@ namespace Calculon.Controllers.Tests
         }
 
         [TestMethod]
-        public void CalcularRota_BellmanFordNaoImplementado_DeveRetornar400()
+        public void CalcularRota_BellmanFord_DeveRetornar200()
         {
             var request = new CalcularRotaRequestDTO(
                 Pontos: new[]
@@ -198,12 +200,12 @@ namespace Calculon.Controllers.Tests
 
             ActionResult result = _controller.CalcularRota(request);
 
-            var badRequest = result as BadRequestObjectResult;
-            Assert.IsNotNull(badRequest);
-            var invalida = badRequest.Value as RotaInvalidaDTO;
-            Assert.IsNotNull(invalida);
-            Assert.IsFalse(invalida.Sucesso);
-            Assert.AreEqual("BellmanFord", invalida.Algoritmo);
+            var ok = result as OkObjectResult;
+            Assert.IsNotNull(ok);
+            var rota = ok.Value as RotaCalculadaDTO;
+            Assert.IsNotNull(rota);
+            Assert.IsTrue(rota.Sucesso);
+            Assert.AreEqual("BellmanFord", rota.Algoritmo);
         }
     }
 }
