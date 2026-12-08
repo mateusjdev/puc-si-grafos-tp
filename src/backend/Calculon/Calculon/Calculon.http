@@ -1,6 +1,45 @@
 @Calculon_HostAddress = http://localhost:5078
 
-GET {{Calculon_HostAddress}}/weatherforecast/
+### Ping
+GET {{Calculon_HostAddress}}/api/ping
+Accept: text/plain
+
+### Obter informações do mapa (BoundingBox e estatísticas)
+GET {{Calculon_HostAddress}}/api/obter-info-mapa
 Accept: application/json
 
-###
+### Buscar nó mais próximo (Praça Sete - BH)
+GET {{Calculon_HostAddress}}/api/no-mais-proximo?latitude=-19.9191&longitude=-43.9386
+Accept: application/json
+
+### Buscar nó mais próximo (Savassi - BH)
+GET {{Calculon_HostAddress}}/api/no-mais-proximo?latitude=-19.9390&longitude=-43.9345
+Accept: application/json
+
+### Calcular rota por coordenadas (fallback, 2 pontos, critério Distancia)
+POST {{Calculon_HostAddress}}/api/calcular-rota
+Content-Type: application/json
+
+{
+  "pontos": [
+    { "latitude": -19.9191, "longitude": -43.9386 },
+    { "latitude": -19.9390, "longitude": -43.9345 }
+  ],
+  "criterio": "Distancia",
+  "algoritmo": "Dijkstra"
+}
+
+### Calcular rota multi-POI (3 pontos, critério Tempo)
+POST {{Calculon_HostAddress}}/api/calcular-rota
+Content-Type: application/json
+
+{
+  "pontos": [
+    { "latitude": -19.9191, "longitude": -43.9386 },
+    { "latitude": -19.9390, "longitude": -43.9345 },
+    { "latitude": -19.8650, "longitude": -43.9650 }
+  ],
+  "criterio": "Tempo",
+  "algoritmo": "Dijkstra",
+  "retornarAOrigem": false
+}

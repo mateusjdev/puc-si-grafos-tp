@@ -1,4 +1,6 @@
+using Calculon.Algoritmos;
 using Calculon.Core;
+using Calculon.Geoprocessamento;
 
 namespace Calculon
 {
@@ -27,6 +29,42 @@ namespace Calculon
 
             // Injeção de Dependência
             builder.Services.AddScoped<Util>();
+            builder.Services.AddSingleton<Grafo>();
+            builder.Services.AddSingleton<MotorDeAlgoritmos>();
+
+            builder.Services.AddSingleton<ChunkLoader>(sp =>
+            {
+                var grafo = sp.GetRequiredService<Grafo>();
+                var config = sp.GetRequiredService<IConfiguration>();
+                var env = sp.GetRequiredService<IWebHostEnvironment>();
+                var logger = sp.GetRequiredService<ILogger<Program>>();
+
+                string? diretorioConfigurado = config["Mapa:DiretorioChunks"];
+                bool usarMockBh = config.GetValue("Mapa:UsarMockBh", env.IsDevelopment());
+
+                string diretorioChunks;
+                if (!string.IsNullOrWhiteSpace(diretorioConfigurado) &&
+                    File.Exists(Path.Combine(diretorioConfigurado, "mapa_info.json")))
+                {
+                    diretorioChunks = diretorioConfigurado;
+                    logger.LogInformation("Carregando malha viária do diretório configurado: {Diretorio}", diretorioChunks);
+                }
+                else if (usarMockBh)
+                {
+                    string diretorioMock = Path.Combine(Path.GetTempPath(), "calculon_bh_preview");
+                    diretorioChunks = GeradorMalhaBhMock.GarantirMalhaEmDiretorio(diretorioMock);
+                    logger.LogInformation("Usando malha mockada de BH para preview/desenvolvimento em: {Diretorio}", diretorioChunks);
+                }
+                else
+                {
+                    throw new InvalidOperationException(
+                        "Nenhum diretório de chunks válido foi configurado em 'Mapa:DiretorioChunks' e 'Mapa:UsarMockBh' está desativado.");
+                }
+
+                return new ChunkLoader(grafo, diretorioChunks);
+            });
+
+            builder.Services.AddSingleton<SpatialNearestNodeFinder>();
 
             var app = builder.Build();
 
@@ -41,7 +79,6 @@ namespace Calculon
             app.UseStaticFiles();
 
             app.UseAuthorization();
-
             app.MapControllers();
 
             // Garante 404 para rotas /api/* inexistentes em vez de retornar o index.html
