@@ -24,8 +24,8 @@
             Origem = origem;
             Destino = destino;
             Distancia = distancia;
-            Tempo = Distancia / VelocidadeMaxima;
             VelocidadeMaxima = velocidadeMaxima;
+            Tempo = Distancia / VelocidadeMaxima;
             TipoVia = tipoVia;
             QuantidadeFaixas = quantidadeFaixas;
         }
@@ -41,8 +41,8 @@
             Origem = origem;
             Destino = destino;
             Distancia = distancia;
-            Tempo = Distancia / VelocidadeMaxima;
             VelocidadeMaxima = velocidadeMaxima;
+            Tempo = Distancia / VelocidadeMaxima;
             TipoVia = tipoVia;
             QuantidadeFaixas = quantidadeFaixas;
         }

@@ -14,12 +14,33 @@ namespace Calculon.Algoritmos
     public class MotorDeAlgoritmos
     {
         /// <summary>
+        /// Verifica a conectividade entre <paramref name="origem"/> e
+        /// <paramref name="destino"/> via busca em profundidade (DFS).
+        /// </summary>
+        public ResultadoConectividade VerificarConectividade(
+            Grafo g, long origem, long destino, bool bidirecional = false)
+        {
+            IAlgoritmo algoritmo = new DfsConectividade(destino, bidirecional);
+            return (ResultadoConectividade)algoritmo.Executar(g, origem);
+        }
+
+        /// <summary>
         /// Calcula o caminho mínimo entre dois vértices usando o Dijkstra,
-        /// otimizando por distância ou por tempo.
+        /// otimizando por distância ou por tempo. Executa pré-checagem de
+        /// conectividade por DFS antes de acionar o Dijkstra.
         /// </summary>
         public ResultadoCaminhoMinimo CalcularCaminho(
             Grafo g, long origem, long destino, ETipoPeso tipo)
         {
+            var conectividade = VerificarConectividade(g, origem, destino);
+            if (!conectividade.Conectado)
+            {
+                return new ResultadoCaminhoMinimo(
+                    origem,
+                    new Dictionary<long, double> { [origem] = 0.0 },
+                    new Dictionary<long, long>());
+            }
+
             IAlgoritmo algoritmo = new DijkstraSolver(tipo, destino);
             return (ResultadoCaminhoMinimo)algoritmo.Executar(g, origem);
         }
@@ -29,11 +50,32 @@ namespace Calculon.Algoritmos
         /// todos os <paramref name="pois"/>, usando a heurística do Vizinho Mais
         /// Próximo (<see cref="VrpTspOptimizer"/>). Se
         /// <paramref name="retornarAOrigem"/> for verdadeiro, fecha o circuito.
+        /// Executa pré-checagem de conectividade por DFS para cada POI.
         /// </summary>
         public ResultadoRota ResolverRota(
             Grafo g, long origem, IReadOnlyList<long> pois, ETipoPeso tipo,
             bool retornarAOrigem = false)
         {
+            var poisUnicos = new List<long>();
+            var vistos = new HashSet<long> { origem };
+            foreach (long poi in pois)
+            {
+                if (vistos.Add(poi))
+                {
+                    poisUnicos.Add(poi);
+                }
+            }
+
+            foreach (long poi in poisUnicos)
+            {
+                if (!VerificarConectividade(g, origem, poi, bidirecional: retornarAOrigem).Conectado)
+                {
+                    var ordemInviavel = new List<long> { origem };
+                    ordemInviavel.AddRange(poisUnicos);
+                    return new ResultadoRota(ordemInviavel, double.PositiveInfinity);
+                }
+            }
+
             IAlgoritmo algoritmo = new VrpTspOptimizer(tipo, pois, retornarAOrigem);
             return (ResultadoRota)algoritmo.Executar(g, origem);
         }
