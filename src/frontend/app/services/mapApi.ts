@@ -75,6 +75,19 @@ export async function obterMalhaCarregada(): Promise<MalhaCarregadaDTO> {
   return (await response.json()) as MalhaCarregadaDTO;
 }
 
+function extractBackendErrorMessage(value: unknown): string | null {
+  if (
+    typeof value === "object" &&
+    value !== null &&
+    "mensagem" in value &&
+    typeof (value as { mensagem: unknown }).mensagem === "string"
+  ) {
+    const trimmed = (value as { mensagem: string }).mensagem.trim();
+    return trimmed.length > 0 ? trimmed : null;
+  }
+  return null;
+}
+
 /**
  * Envia as coordenadas clicadas para o backend e retorna o vértice mais próximo
  * no grafo (`GET /api/no-mais-proximo?latitude=...&longitude=...`).
@@ -87,17 +100,27 @@ export async function buscarVerticeMaisProximo(
     longitude: String(coordenada.longitude),
   });
 
-  const response = await fetch(
-    `${buildApiUrl("/no-mais-proximo")}?${params.toString()}`,
-    {
-      method: "GET",
-      headers: { Accept: "application/json" },
-    },
-  );
+  let response: Response;
+  try {
+    response = await fetch(
+      `${buildApiUrl("/no-mais-proximo")}?${params.toString()}`,
+      {
+        method: "GET",
+        headers: { Accept: "application/json" },
+      },
+    );
+  } catch {
+    throw new Error(
+      "Não foi possível conectar ao servidor para validar o ponto selecionado.",
+    );
+  }
 
   if (!response.ok) {
+    const errorBody: unknown = await response.json().catch(() => null);
+    const backendMessage = extractBackendErrorMessage(errorBody);
     throw new Error(
-      `Falha ao localizar vértice mais próximo (HTTP ${response.status}).`,
+      backendMessage ??
+        `Não foi possível localizar um ponto válido no grafo (HTTP ${response.status}).`,
     );
   }
 

@@ -3,6 +3,7 @@ import type { Route } from "./+types/home";
 import { Map, type MapBounds, type MapFitBoundsOptions } from "~/components/Map";
 import { MetricsPanel } from "~/components/MetricsPanel";
 import { PoiPanel } from "~/components/PoiPanel";
+import { Toast, type ToastNotification } from "~/components/Toast";
 import {
   buscarVerticeMaisProximo,
   calcularRota,
@@ -78,9 +79,12 @@ export default function Home() {
   const [showLoadedMesh, setShowLoadedMesh] = useState(false);
   const [loadedMesh, setLoadedMesh] = useState<MalhaCarregadaDTO | null>(null);
   const [isLoadingMesh, setIsLoadingMesh] = useState(false);
+  const [toastNotification, setToastNotification] =
+    useState<ToastNotification | null>(null);
 
   const poiCountRef = useRef(0);
   const nextLocalIdRef = useRef(1);
+  const nextToastIdRef = useRef(1);
   const routeRequestIdRef = useRef(0);
   const meshRequestIdRef = useRef(0);
   const showLoadedMeshRef = useRef(false);
@@ -207,6 +211,18 @@ export default function Home() {
     [refreshLoadedMesh],
   );
 
+  const showToast = useCallback((title: string, message: string) => {
+    setToastNotification({
+      id: nextToastIdRef.current++,
+      title,
+      message,
+    });
+  }, []);
+
+  const handleCloseToast = useCallback(() => {
+    setToastNotification(null);
+  }, []);
+
   const handleMapClick = useCallback(
     (coordinates: Coordenadas) => {
       if (poiCountRef.current >= MAX_POIS) {
@@ -238,16 +254,22 @@ export default function Home() {
             void refreshLoadedMesh();
           }
         })
-        .catch(() => {
+        .catch((error: unknown) => {
           // If vertex lookup fails, remove the unresolved POI so the user can retry.
           setPois((prev) => {
             const next = prev.filter((item) => item.localId !== localId);
             poiCountRef.current = next.length;
             return next;
           });
+
+          const message =
+            error instanceof Error && error.message.trim().length > 0
+              ? error.message
+              : "O ponto selecionado está fora da área coberta pelo mapa.";
+          showToast("Ponto fora da área do mapa", message);
         });
     },
-    [refreshLoadedMesh, resetRoute],
+    [refreshLoadedMesh, resetRoute, showToast],
   );
 
   const handleRemovePoi = useCallback(
@@ -322,6 +344,8 @@ export default function Home() {
         boundsOptions={ROUTE_FIT_BOUNDS_OPTIONS}
         onClick={handleMapClick}
       />
+
+      <Toast notification={toastNotification} onClose={handleCloseToast} />
 
       <div className="pointer-events-none absolute top-4 right-4 z-[1000] flex flex-col items-end gap-2">
         <button
