@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Route } from "./+types/home";
 import { Map, type MapBounds, type MapFitBoundsOptions } from "~/components/Map";
 import { MetricsPanel } from "~/components/MetricsPanel";
+import { MobileBottomSheet } from "~/components/MobileBottomSheet";
 import { PoiPanel } from "~/components/PoiPanel";
 import { Toast, type ToastNotification } from "~/components/Toast";
 import {
@@ -23,10 +24,19 @@ import type {
 
 const MAX_POIS = 2;
 
-const ROUTE_FIT_BOUNDS_OPTIONS: MapFitBoundsOptions = {
+const DESKTOP_FIT_BOUNDS_OPTIONS: MapFitBoundsOptions = {
   // Reserve space for the top-left floating column (w-80 + left-4 = 336px) plus breathing room.
   paddingTopLeft: [368, 48],
   paddingBottomRight: [48, 48],
+  maxZoom: 16,
+  animate: true,
+  duration: 0.6,
+};
+
+const MOBILE_FIT_BOUNDS_OPTIONS: MapFitBoundsOptions = {
+  // Reserve space for the top-right mesh toggle button and bottom peek bar on phones.
+  paddingTopLeft: [24, 72],
+  paddingBottomRight: [24, 96],
   maxZoom: 16,
   animate: true,
   duration: 0.6,
@@ -76,6 +86,8 @@ export default function Home() {
   const [mapBounds, setMapBounds] = useState<MapBounds | undefined>(undefined);
   const [isCalculatingRoute, setIsCalculatingRoute] = useState(false);
   const [isMetricsExpanded, setIsMetricsExpanded] = useState(false);
+  const [isMobileSheetOpen, setIsMobileSheetOpen] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(false);
   const [showLoadedMesh, setShowLoadedMesh] = useState(false);
   const [loadedMesh, setLoadedMesh] = useState<MalhaCarregadaDTO | null>(null);
   const [isLoadingMesh, setIsLoadingMesh] = useState(false);
@@ -120,6 +132,16 @@ export default function Home() {
       return next;
     });
   }, [refreshLoadedMesh]);
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia("(max-width: 767px)");
+    const updateViewport = () => setIsMobileViewport(mediaQuery.matches);
+    updateViewport();
+    mediaQuery.addEventListener("change", updateViewport);
+    return () => {
+      mediaQuery.removeEventListener("change", updateViewport);
+    };
+  }, []);
 
   useEffect(() => {
     let isCancelled = false;
@@ -178,6 +200,7 @@ export default function Home() {
 
         setRouteResult(resultado);
         setIsMetricsExpanded(true);
+        setIsMobileSheetOpen(false);
 
         if (!resultado.sucesso) {
           setRoutePath([]);
@@ -225,6 +248,10 @@ export default function Home() {
 
   const handleMapClick = useCallback(
     (coordinates: Coordenadas) => {
+      if (isMobileSheetOpen) {
+        setIsMobileSheetOpen(false);
+        return;
+      }
       if (poiCountRef.current >= MAX_POIS) {
         return;
       }
@@ -269,7 +296,7 @@ export default function Home() {
           showToast("Ponto fora da área do mapa", message);
         });
     },
-    [refreshLoadedMesh, resetRoute, showToast],
+    [isMobileSheetOpen, refreshLoadedMesh, resetRoute, showToast],
   );
 
   const handleRemovePoi = useCallback(
@@ -333,6 +360,32 @@ export default function Home() {
     void executeRouteCalculation(pois, criterio, algoritmo, { fitBounds: true });
   }, [algoritmo, criterio, executeRouteCalculation, pois]);
 
+  const panelContent = (
+    <>
+      <PoiPanel
+        pois={pois}
+        maxPois={MAX_POIS}
+        criterio={criterio}
+        algoritmo={algoritmo}
+        isCalculatingRoute={isCalculatingRoute}
+        hasRouteResult={routeResult !== null}
+        onChangeCriterio={handleChangeCriterio}
+        onChangeAlgoritmo={handleChangeAlgoritmo}
+        onRemovePoi={handleRemovePoi}
+        onClearAll={handleClearAll}
+        onCalculateRoute={handleCalculateRoute}
+      />
+
+      <MetricsPanel
+        mapInfo={mapInfo}
+        routeResult={routeResult}
+        isCalculatingRoute={isCalculatingRoute}
+        isExpanded={isMetricsExpanded}
+        onToggleExpanded={() => setIsMetricsExpanded((prev) => !prev)}
+      />
+    </>
+  );
+
   return (
     <main className="relative h-dvh w-screen overflow-hidden">
       <Map
@@ -341,7 +394,11 @@ export default function Home() {
         loadedMesh={loadedMesh}
         showLoadedMesh={showLoadedMesh}
         bounds={mapBounds}
-        boundsOptions={ROUTE_FIT_BOUNDS_OPTIONS}
+        boundsOptions={
+          isMobileViewport
+            ? MOBILE_FIT_BOUNDS_OPTIONS
+            : DESKTOP_FIT_BOUNDS_OPTIONS
+        }
         onClick={handleMapClick}
       />
 
@@ -383,32 +440,24 @@ export default function Home() {
 
       <aside
         aria-label="Painel lateral de controle e métricas"
-        className="pointer-events-none absolute top-4 left-4 z-[1000] w-80 max-w-[calc(100vw-2rem)]"
+        className="pointer-events-none absolute top-4 left-4 z-[1000] hidden w-80 max-w-[calc(100vw-2rem)] md:block"
       >
         <div className="pointer-events-auto -m-2 flex max-h-[calc(100dvh-2rem)] flex-col gap-3 overflow-y-auto p-2">
-          <PoiPanel
-            pois={pois}
-            maxPois={MAX_POIS}
-            criterio={criterio}
-            algoritmo={algoritmo}
-            isCalculatingRoute={isCalculatingRoute}
-            hasRouteResult={routeResult !== null}
-            onChangeCriterio={handleChangeCriterio}
-            onChangeAlgoritmo={handleChangeAlgoritmo}
-            onRemovePoi={handleRemovePoi}
-            onClearAll={handleClearAll}
-            onCalculateRoute={handleCalculateRoute}
-          />
-
-          <MetricsPanel
-            mapInfo={mapInfo}
-            routeResult={routeResult}
-            isCalculatingRoute={isCalculatingRoute}
-            isExpanded={isMetricsExpanded}
-            onToggleExpanded={() => setIsMetricsExpanded((prev) => !prev)}
-          />
+          {panelContent}
         </div>
       </aside>
+
+      <MobileBottomSheet
+        isOpen={isMobileSheetOpen}
+        onOpenChange={setIsMobileSheetOpen}
+        pois={pois}
+        maxPois={MAX_POIS}
+        routeResult={routeResult}
+        isCalculatingRoute={isCalculatingRoute}
+        onCalculateRoute={handleCalculateRoute}
+      >
+        {panelContent}
+      </MobileBottomSheet>
     </main>
   );
 }
