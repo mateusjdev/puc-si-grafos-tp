@@ -87,8 +87,11 @@ namespace Calculon.Algoritmos
             estimativa[iOrigem] = 0.0;
             fronteira.Add(iOrigem);
 
-            // Corte vazio (fronteira vazia): todos os vértices alcançáveis já estão em S.
-            while (fronteira.Count > 0)
+            // O laço termina quando o corte esvazia (fronteira vazia: todos os
+            // vértices alcançáveis já estão em S) ou, se houver destino, quando
+            // ele entra em S (parada antecipada).
+            bool chegouAoDestino = false;
+            while (fronteira.Count > 0 && !chegouAoDestino)
             {
                 // 1) Aresta mais barata do corte = menor estimativa da fronteira.
                 int pos = 0;
@@ -117,42 +120,41 @@ namespace Calculon.Algoritmos
                 }
 
                 // Parada antecipada: o destino acabou de entrar em S.
-                if (destino.HasValue && u == destino.Value)
+                chegouAoDestino = destino.HasValue && u == destino.Value;
+
+                // 3) Atualiza o corte: só as arestas que saem de u mudam
+                // (desnecessário se a busca já terminou no destino).
+                if (!chegouAoDestino)
                 {
-                    break;
-                }
-
-                // 3) Atualiza o corte: só as arestas que saem de u mudam.
-                foreach (Aresta aresta in g.ObterVizinhos(u))
-                {
-                    metricasProfiler?.RegistrarArestaExplorada();
-                    double peso = aresta.GetPeso(tipoPeso);
-
-                    if (peso < 0)
+                    foreach (Aresta aresta in g.ObterVizinhos(u))
                     {
-                        throw new InvalidOperationException(
-                            "Dijkstra não admite pesos negativos " +
-                            $"(aresta {aresta.Origem.Id} -> {aresta.Destino.Id}).");
-                    }
+                        metricasProfiler?.RegistrarArestaExplorada();
+                        double peso = aresta.GetPeso(tipoPeso);
 
-                    int iw = indice[aresta.Destino.Id];
-
-                    // Aresta para dentro de S não faz parte do corte.
-                    if (explorado[iw])
-                    {
-                        continue;
-                    }
-
-                    double nova = distU + peso;
-                    if (nova < estimativa[iw])
-                    {
-                        if (double.IsPositiveInfinity(estimativa[iw]))
+                        if (peso < 0)
                         {
-                            fronteira.Add(iw);   // primeira aresta do corte que chega em w
+                            throw new InvalidOperationException(
+                                "Dijkstra não admite pesos negativos " +
+                                $"(aresta {aresta.Origem.Id} -> {aresta.Destino.Id}).");
                         }
-                        estimativa[iw] = nova;
-                        origemCorte[iw] = u;
-                        metricasProfiler?.RegistrarRelaxamentoBemSucedido();
+
+                        int iw = indice[aresta.Destino.Id];
+
+                        // Só arestas que vão para fora de S fazem parte do corte.
+                        if (!explorado[iw])
+                        {
+                            double nova = distU + peso;
+                            if (nova < estimativa[iw])
+                            {
+                                if (double.IsPositiveInfinity(estimativa[iw]))
+                                {
+                                    fronteira.Add(iw);   // primeira aresta do corte que chega em w
+                                }
+                                estimativa[iw] = nova;
+                                origemCorte[iw] = u;
+                                metricasProfiler?.RegistrarRelaxamentoBemSucedido();
+                            }
+                        }
                     }
                 }
             }
