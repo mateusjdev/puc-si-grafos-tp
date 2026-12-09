@@ -6,7 +6,7 @@ namespace Calculon.Algoritmos
     /// Resolve rotas com múltiplos pontos de interesse (TSP/VRP) pela heurística
     /// do Vizinho Mais Próximo (Nearest Neighbor): partindo da origem, visita
     /// sempre o POI ainda não visitado mais próximo, medindo a proximidade pelos
-    /// menores caminhos (Dijkstra) no critério de peso escolhido.
+    /// menores caminhos no critério de peso e algoritmo escolhidos.
     ///
     /// É uma heurística: entrega uma rota boa rapidamente, mas não garante a
     /// ótima — o TSP exato é NP-difícil. Os POIs a visitar e o critério de peso
@@ -17,6 +17,8 @@ namespace Calculon.Algoritmos
         private readonly ETipoPeso tipoPeso;
         private readonly IReadOnlyList<long> pois;
         private readonly bool retornarAOrigem;
+        private readonly ETipoAlgoritmoCaminhoMinimo algoritmo;
+        private readonly MetricasProfiler? metricasProfiler;
 
         /// <param name="tipoPeso">Critério de otimização: distância ou tempo.</param>
         /// <param name="pois">Pontos de interesse a visitar (além da origem).</param>
@@ -26,11 +28,15 @@ namespace Calculon.Algoritmos
         public VrpTspOptimizer(
             ETipoPeso tipoPeso,
             IReadOnlyList<long> pois,
-            bool retornarAOrigem = false)
+            bool retornarAOrigem = false,
+            ETipoAlgoritmoCaminhoMinimo algoritmo = ETipoAlgoritmoCaminhoMinimo.Dijkstra,
+            MetricasProfiler? metricasProfiler = null)
         {
             this.tipoPeso = tipoPeso;
             this.pois = pois;
             this.retornarAOrigem = retornarAOrigem;
+            this.algoritmo = algoritmo;
+            this.metricasProfiler = metricasProfiler;
         }
 
         public Resultado Executar(Grafo g, long origem)
@@ -47,12 +53,18 @@ namespace Calculon.Algoritmos
             // ponto atual — aí a rota não pode ser completada.
             bool rotaViavel = true;
 
-            // A cada passo, um Dijkstra a partir do ponto atual dá a distância a
-            // todos os POIs restantes; escolhemos o mais próximo (escolha gulosa).
+            // A cada passo, um caminho mínimo a partir do ponto atual dá a
+            // distância a todos os POIs restantes; escolhemos o mais próximo.
             while (rotaViavel && naoVisitados.Count > 0)
             {
-                var r = (ResultadoCaminhoMinimo)new DijkstraSolver(tipoPeso)
+                var r = (ResultadoCaminhoMinimo)FabricaAlgoritmosCaminhoMinimo
+                    .Criar(tipoPeso, algoritmo, metricasProfiler: metricasProfiler)
                     .Executar(g, atual);
+
+                if (r.CicloNegativo)
+                {
+                    return new ResultadoRota(ordem, double.PositiveInfinity, cicloNegativo: true);
+                }
 
                 long proximo = -1;
                 double menor = double.PositiveInfinity;
@@ -90,8 +102,14 @@ namespace Calculon.Algoritmos
             // Fecha o circuito voltando ao ponto de partida, se solicitado.
             if (retornarAOrigem && atual != origem)
             {
-                var r = (ResultadoCaminhoMinimo)new DijkstraSolver(tipoPeso, origem)
+                var r = (ResultadoCaminhoMinimo)FabricaAlgoritmosCaminhoMinimo
+                    .Criar(tipoPeso, algoritmo, origem, metricasProfiler)
                     .Executar(g, atual);
+                if (r.CicloNegativo)
+                {
+                    return new ResultadoRota(ordem, double.PositiveInfinity, cicloNegativo: true);
+                }
+
                 custoTotal += r.DistanciaAte(origem);
                 ordem.Add(origem);
             }

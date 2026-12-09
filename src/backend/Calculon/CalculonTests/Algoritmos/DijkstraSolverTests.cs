@@ -136,5 +136,21 @@ namespace Calculon.Algoritmos.Tests
             Assert.ThrowsException<InvalidOperationException>(
                 () => solver.Executar(g, 1));
         }
+
+        [TestMethod]
+        public void MetricasProfiler_RegistraVisitasArestasERelaxamentosDoDijkstra()
+        {
+            var profiler = new MetricasProfiler();
+            var solver = new DijkstraSolver(ETipoPeso.Distancia, metricasProfiler: profiler);
+
+            solver.Executar(CriarGrafo(), 1);
+
+            MetricasProfiler.MetricasSnapshot metricas = profiler.ObterMetricas();
+            Assert.AreEqual(4L, metricas.VerticesVisitados);
+            Assert.AreEqual(13L, metricas.ArestasExploradas);
+            Assert.AreEqual(5L, metricas.RelaxamentosBemSucedidos);
+            Assert.IsTrue(metricas.TempoExecucaoMs >= 0);
+            Assert.IsTrue(metricas.MemoriaEstimadaKB > 0);
+        }
     }
 }

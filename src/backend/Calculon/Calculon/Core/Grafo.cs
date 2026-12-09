@@ -11,6 +11,8 @@
             listaAdjacencia = new ListaDeAdjacencia();
         }
 
+        public int TotalVertices => vertices.Count;
+
         public void AdicionarVertice(Vertice vertice)
         {
             if (!vertices.ContainsKey(vertice.Id))

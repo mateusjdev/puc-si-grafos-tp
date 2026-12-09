@@ -106,7 +106,7 @@ namespace Calculon.Controllers
         }
 
         /// <summary>
-        /// Calcula a rota ótima (2 pontos via Dijkstra ou múltiplos POIs via VrpTspOptimizer)
+        /// Calcula a rota ótima (2 pontos via Dijkstra/Bellman-Ford ou múltiplos POIs via VrpTspOptimizer)
         /// com pré-verificação de conectividade por DFS e coleta de métricas.
         /// </summary>
         [HttpPost("calcular-rota")]
@@ -140,23 +140,16 @@ namespace Calculon.Controllers
                     criterioNormalizado));
             }
 
-            if (string.Equals(algoritmoNormalizado, "BellmanFord", StringComparison.OrdinalIgnoreCase))
+            if (!TentarResolverAlgoritmo(
+                algoritmoNormalizado,
+                out ETipoAlgoritmoCaminhoMinimo algoritmo,
+                out string algoritmoCanonico))
             {
                 return BadRequest(CriarRotaInvalida(
-                    "O algoritmo BellmanFord ainda não está implementado no backend.",
-                    "BellmanFord",
-                    criterioCanonico));
-            }
-
-            if (!string.Equals(algoritmoNormalizado, "Dijkstra", StringComparison.OrdinalIgnoreCase))
-            {
-                return BadRequest(CriarRotaInvalida(
-                    $"Algoritmo desconhecido: '{algoritmoNormalizado}'. Utilize 'Dijkstra'.",
+                    $"Algoritmo desconhecido: '{algoritmoNormalizado}'. Utilize 'Dijkstra' ou 'BellmanFord'.",
                     algoritmoNormalizado,
                     criterioCanonico));
             }
-
-            const string algoritmoCanonico = "Dijkstra";
 
             bool temVerticeIds = request.VerticeIds is { Count: > 0 };
             bool temPontos = request.Pontos is { Count: > 0 };
@@ -253,13 +246,10 @@ namespace Calculon.Controllers
                         criterioCanonico));
                 }
 
-                long memoriaAntes = GC.GetAllocatedBytesForCurrentThread();
-                var swAlgoritmo = Stopwatch.StartNew();
+                var metricasProfiler = new MetricasProfiler();
 
                 List<long> caminhoCompletoIds;
                 List<long> ordemVertices;
-                long verticesVisitados;
-                long arestasExploradas;
 
                 if (idsResolvidos.Count == 2)
                 {
@@ -270,7 +260,17 @@ namespace Calculon.Controllers
                         _grafo,
                         origem,
                         destino,
-                        tipoPeso);
+                        tipoPeso,
+                        algoritmo,
+                        metricasProfiler);
+
+                    if (resultado.CicloNegativo)
+                    {
+                        return BadRequest(CriarRotaInvalida(
+                            "Não é possível determinar o caminho mínimo: há um ciclo negativo alcançável pela origem.",
+                            algoritmoCanonico,
+                            criterioCanonico));
+                    }
 
                     if (double.IsPositiveInfinity(resultado.DistanciaAte(destino)))
                     {
@@ -282,8 +282,6 @@ namespace Calculon.Controllers
 
                     caminhoCompletoIds = resultado.CaminhoAte(destino);
                     ordemVertices = new List<long> { origem, destino };
-                    verticesVisitados = resultado.Dist.Count;
-                    arestasExploradas = ContarArestasExploradas(resultado.Dist.Keys);
                 }
                 else
                 {
@@ -295,7 +293,17 @@ namespace Calculon.Controllers
                         origem,
                         pois,
                         tipoPeso,
-                        request.RetornarAOrigem);
+                        request.RetornarAOrigem,
+                        algoritmo,
+                        metricasProfiler);
+
+                    if (resultadoRota.CicloNegativo)
+                    {
+                        return BadRequest(CriarRotaInvalida(
+                            "Não é possível determinar a rota: há um ciclo negativo alcançável pela origem.",
+                            algoritmoCanonico,
+                            criterioCanonico));
+                    }
 
                     if (double.IsPositiveInfinity(resultadoRota.CustoTotal) || resultadoRota.Ordem.Count < 2)
                     {
@@ -307,8 +315,6 @@ namespace Calculon.Controllers
 
                     ordemVertices = resultadoRota.Ordem.ToList();
                     caminhoCompletoIds = new List<long>();
-                    verticesVisitados = 0;
-                    arestasExploradas = 0;
 
                     for (int i = 0; i < ordemVertices.Count - 1; i++)
                     {
@@ -319,7 +325,17 @@ namespace Calculon.Controllers
                             _grafo,
                             trechoOrigem,
                             trechoDestino,
-                            tipoPeso);
+                            tipoPeso,
+                            algoritmo,
+                            metricasProfiler);
+
+                        if (trecho.CicloNegativo)
+                        {
+                            return BadRequest(CriarRotaInvalida(
+                                "Não é possível determinar a rota: há um ciclo negativo alcançável pela origem.",
+                                algoritmoCanonico,
+                                criterioCanonico));
+                        }
 
                         if (double.IsPositiveInfinity(trecho.DistanciaAte(trechoDestino)))
                         {
@@ -340,28 +356,23 @@ namespace Calculon.Controllers
                             caminhoCompletoIds.AddRange(idsTrecho);
                         }
 
-                        verticesVisitados += trecho.Dist.Count;
-                        arestasExploradas += ContarArestasExploradas(trecho.Dist.Keys);
                     }
                 }
-
-                swAlgoritmo.Stop();
-                long memoriaDepois = GC.GetAllocatedBytesForCurrentThread();
 
                 (double distanciaTotalMetros, double tempoTotalSegundos, List<Coordenadas> caminhoCoordenadas) =
                     CalcularTotaisECaminho(caminhoCompletoIds, tipoPeso);
 
                 swRequisicao.Stop();
 
-                double memoriaEstimadaKB = Math.Round(Math.Max(0, memoriaDepois - memoriaAntes) / 1024.0, 2);
-                double tempoExecucaoMs = Math.Round(swAlgoritmo.Elapsed.TotalMilliseconds, 3);
+                MetricasProfiler.MetricasSnapshot metricasCalculadas = metricasProfiler.ObterMetricas();
                 double tempoTotalRequisicaoMs = Math.Round(swRequisicao.Elapsed.TotalMilliseconds, 3);
 
                 var metricas = new MetricasDTO(
-                    TempoExecucaoMs: tempoExecucaoMs,
-                    VerticesVisitados: verticesVisitados,
-                    ArestasExploradas: arestasExploradas,
-                    MemoriaEstimadaKB: memoriaEstimadaKB,
+                    TempoExecucaoMs: metricasCalculadas.TempoExecucaoMs,
+                    VerticesVisitados: metricasCalculadas.VerticesVisitados,
+                    ArestasExploradas: metricasCalculadas.ArestasExploradas,
+                    RelaxamentosBemSucedidos: metricasCalculadas.RelaxamentosBemSucedidos,
+                    MemoriaEstimadaKB: metricasCalculadas.MemoriaEstimadaKB,
                     TempoTotalRequisicaoMs: tempoTotalRequisicaoMs,
                     ConectividadeAlgoritmo: "DFS");
 
@@ -378,17 +389,6 @@ namespace Calculon.Controllers
 
                 return Ok(resposta);
             }
-        }
-
-        private long ContarArestasExploradas(IEnumerable<long> verticesVisitados)
-        {
-            long total = 0;
-            foreach (long id in verticesVisitados)
-            {
-                total += _grafo.ObterVizinhos(id).Count;
-            }
-
-            return total;
         }
 
         private (double DistanciaTotalMetros, double TempoTotalSegundos, List<Coordenadas> Caminho)
@@ -459,6 +459,30 @@ namespace Calculon.Controllers
 
             tipoPeso = ETipoPeso.Distancia;
             criterioCanonico = criterio;
+            return false;
+        }
+
+        private static bool TentarResolverAlgoritmo(
+            string algoritmo,
+            out ETipoAlgoritmoCaminhoMinimo tipoAlgoritmo,
+            out string algoritmoCanonico)
+        {
+            if (string.Equals(algoritmo, "Dijkstra", StringComparison.OrdinalIgnoreCase))
+            {
+                tipoAlgoritmo = ETipoAlgoritmoCaminhoMinimo.Dijkstra;
+                algoritmoCanonico = "Dijkstra";
+                return true;
+            }
+
+            if (string.Equals(algoritmo, "BellmanFord", StringComparison.OrdinalIgnoreCase))
+            {
+                tipoAlgoritmo = ETipoAlgoritmoCaminhoMinimo.BellmanFord;
+                algoritmoCanonico = "BellmanFord";
+                return true;
+            }
+
+            tipoAlgoritmo = ETipoAlgoritmoCaminhoMinimo.Dijkstra;
+            algoritmoCanonico = algoritmo;
             return false;
         }
 
