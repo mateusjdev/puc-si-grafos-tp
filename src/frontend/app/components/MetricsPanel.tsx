@@ -1,9 +1,15 @@
 import type {
-  AlgoritmoRota,
   InfoMapaDTO,
   ResultadoRota,
-  TipoPeso,
 } from "~/types/map";
+import {
+  formatAlgorithmLabel,
+  formatCriterionLabel,
+  formatDecimal,
+  formatDistance,
+  formatDuration,
+  formatInteger,
+} from "~/utils/benchmark";
 
 export interface MetricsPanelProps {
   mapInfo: InfoMapaDTO | null;
@@ -11,42 +17,6 @@ export interface MetricsPanelProps {
   isCalculatingRoute: boolean;
   isExpanded: boolean;
   onToggleExpanded: () => void;
-}
-
-function formatInteger(value: number): string {
-  return Math.round(value).toLocaleString("pt-BR");
-}
-
-function formatDecimal(value: number, fractionDigits = 2): string {
-  return value.toLocaleString("pt-BR", {
-    minimumFractionDigits: fractionDigits,
-    maximumFractionDigits: fractionDigits,
-  });
-}
-
-function formatDistance(meters: number): string {
-  if (meters < 1000) {
-    return `${formatInteger(meters)} m`;
-  }
-  return `${formatDecimal(meters / 1000, 2)} km`;
-}
-
-function formatDuration(totalSeconds: number): string {
-  const rounded = Math.round(totalSeconds);
-  if (rounded < 60) {
-    return `${rounded} s`;
-  }
-  const minutes = Math.floor(rounded / 60);
-  const seconds = rounded % 60;
-  return seconds === 0 ? `${minutes} min` : `${minutes} min ${seconds} s`;
-}
-
-function formatAlgorithmLabel(algoritmo: AlgoritmoRota): string {
-  return algoritmo === "BellmanFord" ? "Bellman-Ford" : "Dijkstra";
-}
-
-function formatCriterionLabel(criterio: TipoPeso): string {
-  return criterio === "Tempo" ? "Menor tempo" : "Menor distância";
 }
 
 function getCollapsedSummary(

@@ -100,3 +100,29 @@ export interface RotaInvalidaDTO {
 }
 
 export type ResultadoRota = RotaCalculadaDTO | RotaInvalidaDTO;
+
+export interface AlgoritmoComplexidade {
+  algoritmo: AlgoritmoRota;
+  nome: string;
+  complexidadeTempo: string;
+  complexidadeEspaco: string;
+  notaImplementacao: string;
+}
+
+export type BenchmarkAlgoritmoStatus = "pending" | "running" | "done";
+
+export interface BenchmarkAlgoritmoEntry {
+  algoritmo: AlgoritmoRota;
+  status: BenchmarkAlgoritmoStatus;
+  resultado?: ResultadoRota;
+}
+
+export interface BenchmarkRun {
+  criterio: TipoPeso;
+  origem: Vertice;
+  destino: Vertice;
+  entries: BenchmarkAlgoritmoEntry[];
+  isRunning: boolean;
+  startedAt: number;
+  finishedAt?: number;
+}
