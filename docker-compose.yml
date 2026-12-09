@@ -9,10 +9,13 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       Mapa__UsarMockBh: "true"
-      # Para usar uma malha viária real em vez do mock de BH, descomente abaixo
-      # e monte o diretório contendo mapa_info.json e os chunks:
+      # Para usar um arquivo GeoJSON real em vez do mock de BH, descomente abaixo
+      # e monte o arquivo/diretório no container:
+      # Mapa__CaminhoGeoJson: /data/malha.geojson
+      # Mapa__UsarMockBh: "false"
+      # Ou monte diretamente um diretório contendo mapa_info.json e os chunks:
       # Mapa__DiretorioChunks: /data/chunks
       # Mapa__UsarMockBh: "false"
     # volumes:
-    #   - ./chunks:/data/chunks:ro
+    #   - ./data:/data:ro
     restart: unless-stopped
