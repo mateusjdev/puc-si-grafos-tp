@@ -64,6 +64,41 @@ namespace Calculon.Controllers.Tests
         }
 
         [TestMethod]
+        public void ObterMalhaCarregada_GrafoVazio_DeveRetornar200ComListasVazias()
+        {
+            ActionResult<MalhaCarregadaDTO> result = _controller.ObterMalhaCarregada();
+
+            var ok = result.Result as OkObjectResult;
+            Assert.IsNotNull(ok);
+            var malha = ok.Value as MalhaCarregadaDTO;
+            Assert.IsNotNull(malha);
+            Assert.AreEqual(0, malha.TotalVertices);
+            Assert.AreEqual(0, malha.TotalArestas);
+            Assert.AreEqual(0, malha.Vertices.Count);
+            Assert.AreEqual(0, malha.Arestas.Count);
+        }
+
+        [TestMethod]
+        public void ObterMalhaCarregada_AposCarregarChunk_DeveRetornarVerticesEArestasEmMemoria()
+        {
+            _controller.NoMaisProximo(-19.9191, -43.9386);
+
+            ActionResult<MalhaCarregadaDTO> result = _controller.ObterMalhaCarregada();
+
+            var ok = result.Result as OkObjectResult;
+            Assert.IsNotNull(ok);
+            var malha = ok.Value as MalhaCarregadaDTO;
+            Assert.IsNotNull(malha);
+            Assert.IsTrue(malha.TotalVertices > 0);
+            Assert.IsTrue(malha.TotalArestas > 0);
+            Assert.AreEqual(malha.TotalVertices, malha.Vertices.Count);
+            Assert.AreEqual(malha.TotalArestas, malha.Arestas.Count);
+
+            var ids = malha.Vertices.Select(v => v.Id).ToHashSet();
+            Assert.IsTrue(malha.Arestas.All(a => ids.Contains(a.OrigemId) && ids.Contains(a.DestinoId)));
+        }
+
+        [TestMethod]
         public void NoMaisProximo_CoordenadaValidaEmBh_DeveRetornar200ComVerticeDTO()
         {
             ActionResult<VerticeDTO> result = _controller.NoMaisProximo(-19.9191, -43.9386);

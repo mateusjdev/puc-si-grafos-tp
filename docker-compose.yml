@@ -1,0 +1,18 @@
+services:
+  calculon:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: calculon
+    ports:
+      - "8080:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Mapa__UsarMockBh: "true"
+      # Para usar uma malha viária real em vez do mock de BH, descomente abaixo
+      # e monte o diretório contendo mapa_info.json e os chunks:
+      # Mapa__DiretorioChunks: /data/chunks
+      # Mapa__UsarMockBh: "false"
+    # volumes:
+    #   - ./chunks:/data/chunks:ro
+    restart: unless-stopped
