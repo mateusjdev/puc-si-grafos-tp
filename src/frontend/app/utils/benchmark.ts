@@ -16,18 +16,22 @@ export const COMPLEXIDADE_ALGORITMOS: Record<
   Dijkstra: {
     algoritmo: "Dijkstra",
     nome: "Dijkstra",
-    complexidadeTempo: "O(V · (V + E))",
+    melhorCaso: "O(V)",
+    casoMedio: "O(V√V + E)",
+    piorCaso: "O(V² + E)",
     complexidadeEspaco: "O(V)",
     notaImplementacao:
-      "Formulação do corte sem fila de prioridade (heap): a cada iteração varre os vértices já resolvidos e suas arestas de saída; possui parada antecipada ao alcançar o destino.",
+      "Formulação do corte com atualização incremental sem fila de prioridade (heap): examina cada aresta uma única vez e percorre apenas a fronteira ativa (~√V em mapas 2D), com parada antecipada ao alcançar o destino.",
   },
   BellmanFord: {
     algoritmo: "BellmanFord",
     nome: "Bellman-Ford",
-    complexidadeTempo: "O(V · E)",
+    melhorCaso: "O(V + E)",
+    casoMedio: "O(k · E)",
+    piorCaso: "O(V · E)",
     complexidadeEspaco: "O(V + E)",
     notaImplementacao:
-      "Relaxamento global de todas as arestas em até V−1 passagens, com parada antecipada quando uma passagem não altera distâncias e verificação final de ciclo negativo.",
+      "Relaxamento global de todas as arestas em até V−1 passagens (k passagens até estabilizar, onde k ≈ √V em mapas 2D), sem parada por destino e com passagem extra para verificar ciclos negativos.",
   },
 };
 

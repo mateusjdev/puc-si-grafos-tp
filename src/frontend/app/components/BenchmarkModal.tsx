@@ -370,9 +370,15 @@ export function BenchmarkModal({
                       </span>
                     </div>
 
-                    <div className="mb-2 flex flex-wrap gap-1.5">
+                    <div className="mb-2.5 grid grid-cols-2 gap-1.5">
+                      <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-900">
+                        Melhor: {info.melhorCaso}
+                      </span>
                       <span className="rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-indigo-900">
-                        Tempo: {info.complexidadeTempo}
+                        Médio: {info.casoMedio}
+                      </span>
+                      <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-amber-900">
+                        Pior: {info.piorCaso}
                       </span>
                       <span className="rounded-md border border-slate-200 bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
                         Espaço: {info.complexidadeEspaco}

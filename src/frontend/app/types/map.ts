@@ -104,7 +104,9 @@ export type ResultadoRota = RotaCalculadaDTO | RotaInvalidaDTO;
 export interface AlgoritmoComplexidade {
   algoritmo: AlgoritmoRota;
   nome: string;
-  complexidadeTempo: string;
+  melhorCaso: string;
+  casoMedio: string;
+  piorCaso: string;
   complexidadeEspaco: string;
   notaImplementacao: string;
 }
