@@ -9,6 +9,18 @@ namespace Calculon.Algoritmos
     /// mais barata do corte(S) — a fronteira entre S e o resto do grafo —
     /// trazendo o vértice da ponta de fora para dentro de S.
     ///
+    /// O corte não é recalculado do zero a cada passo. Para cada vértice w
+    /// fora de S guarda-se a aresta mais barata do corte que chega nele
+    /// (<c>estimativa[w]</c> = dist[v] + peso(v, w), vinda de <c>origemCorte[w]</c>).
+    /// Quando um vértice u entra em S, o corte só muda nas arestas de u:
+    /// as que chegam em u deixam o corte e as que saem de u para fora de S
+    /// entram nele. Por isso basta examinar as arestas de u.
+    ///
+    /// Custo: cada aresta é examinada uma única vez (quando sua origem entra
+    /// em S) e a escolha da aresta mais barata percorre só a fronteira, o que
+    /// dá O(V² + E) no pior caso, contra O(V · (V + E)) da versão que varre
+    /// todo o S a cada passo.
+    ///
     /// Pré-condição: todos os pesos são não negativos — é isso que garante que,
     /// ao entrar em S, a distância do vértice já é definitiva. O tipo de peso
     /// (distância ou tempo) e um destino opcional para parada antecipada são
@@ -45,8 +57,6 @@ namespace Calculon.Algoritmos
             }
 
             using var medicao = metricasProfiler?.IniciarMedicao();
-            var dist = new Dictionary<long, double>();
-            var pred = new Dictionary<long, long>();
 
             List<Vertice> vertices = g.ObterVertices();
             int n = vertices.Count;
@@ -56,87 +66,96 @@ namespace Calculon.Algoritmos
                 indice[vertices[i].Id] = i;
             }
 
+            // Resultado: só os vértices de S (distância definitiva).
+            var dist = new Dictionary<long, double>();
+            var pred = new Dictionary<long, long>();
+
+            // Corte(S) guardado por vértice de fora de S.
             var explorado = new bool[n];
-
-            // Início: S = { origem }, com distância definitiva 0.
-            dist[origem] = 0.0;
-            explorado[indice[origem]] = true;
-            metricasProfiler?.RegistrarVerticeVisitado();
-            long ultimo = origem;
-
-            // haFronteira fica falso quando o corte esvazia (todos os vértices
-            // alcançáveis já entraram em S). O destino (se houver) que entra em
-            // S encerra a busca por parada antecipada.
-            bool haFronteira = true;
-            while (haFronteira && !(destino.HasValue && ultimo == destino.Value))
+            var estimativa = new double[n];   // menor dist[v] + peso(v, w) entre as arestas do corte que chegam em w
+            var origemCorte = new long[n];    // o v dessa aresta (vira pred[w] quando w entra em S)
+            for (int i = 0; i < n; i++)
             {
-                // Procura a aresta mais barata do corte(S): aquelas que saem de
-                // um vértice de S para um vértice fora de S. A estimativa de uma
-                // aresta (v, w) é dist[v] (definitiva) + peso(v, w).
-                long melhorV = -1;
-                long melhorW = -1;
-                double melhorEstimativa = double.PositiveInfinity;
-                var melhorEstimativaPorVertice = new Dictionary<long, double>();
+                estimativa[i] = double.PositiveInfinity;
+            }
 
-                for (int i = 0; i < n; i++)
+            // Fronteira: vértices fora de S que recebem ao menos uma aresta do corte.
+            var fronteira = new List<int>();
+
+            // Início: a origem é a primeira a entrar em S, com distância 0.
+            int iOrigem = indice[origem];
+            estimativa[iOrigem] = 0.0;
+            fronteira.Add(iOrigem);
+
+            // O laço termina quando o corte esvazia (fronteira vazia: todos os
+            // vértices alcançáveis já estão em S) ou, se houver destino, quando
+            // ele entra em S (parada antecipada).
+            bool chegouAoDestino = false;
+            while (fronteira.Count > 0 && !chegouAoDestino)
+            {
+                // 1) Aresta mais barata do corte = menor estimativa da fronteira.
+                int pos = 0;
+                for (int k = 1; k < fronteira.Count; k++)
                 {
-                    // Considera apenas os vértices que estão em S.
-                    if (explorado[i])
+                    if (estimativa[fronteira[k]] < estimativa[fronteira[pos]])
                     {
-                        long v = vertices[i].Id;
-                        double distV = dist[v];
+                        pos = k;
+                    }
+                }
+                int iu = fronteira[pos];
+                fronteira[pos] = fronteira[fronteira.Count - 1];
+                fronteira.RemoveAt(fronteira.Count - 1);
 
-                        foreach (Aresta aresta in g.ObterVizinhos(v))
+                // 2) O vértice da ponta de fora entra em S: como os pesos são não
+                // negativos, nenhum outro caminho até ele pode ser mais curto,
+                // então sua distância já é definitiva.
+                long u = vertices[iu].Id;
+                double distU = estimativa[iu];
+                explorado[iu] = true;
+                metricasProfiler?.RegistrarVerticeVisitado();
+                dist[u] = distU;
+                if (iu != iOrigem)
+                {
+                    pred[u] = origemCorte[iu];
+                }
+
+                // Parada antecipada: o destino acabou de entrar em S.
+                chegouAoDestino = destino.HasValue && u == destino.Value;
+
+                // 3) Atualiza o corte: só as arestas que saem de u mudam
+                // (desnecessário se a busca já terminou no destino).
+                if (!chegouAoDestino)
+                {
+                    foreach (Aresta aresta in g.ObterVizinhos(u))
+                    {
+                        metricasProfiler?.RegistrarArestaExplorada();
+                        double peso = aresta.GetPeso(tipoPeso);
+
+                        if (peso < 0)
                         {
-                            metricasProfiler?.RegistrarArestaExplorada();
-                            double peso = aresta.GetPeso(tipoPeso);
+                            throw new InvalidOperationException(
+                                "Dijkstra não admite pesos negativos " +
+                                $"(aresta {aresta.Origem.Id} -> {aresta.Destino.Id}).");
+                        }
 
-                            if (peso < 0)
+                        int iw = indice[aresta.Destino.Id];
+
+                        // Só arestas que vão para fora de S fazem parte do corte.
+                        if (!explorado[iw])
+                        {
+                            double nova = distU + peso;
+                            if (nova < estimativa[iw])
                             {
-                                throw new InvalidOperationException(
-                                    "Dijkstra não admite pesos negativos " +
-                                    $"(aresta {aresta.Origem.Id} -> {aresta.Destino.Id}).");
-                            }
-
-                            long w = aresta.Destino.Id;
-
-                            // Só arestas que saem de S para fora de S são do corte.
-                            if (!explorado[indice[w]])
-                            {
-                                double estimativa = distV + peso;
-                                if (!melhorEstimativaPorVertice.TryGetValue(w, out double estimativaAnterior) ||
-                                    estimativa < estimativaAnterior)
+                                if (double.IsPositiveInfinity(estimativa[iw]))
                                 {
-                                    melhorEstimativaPorVertice[w] = estimativa;
-                                    metricasProfiler?.RegistrarRelaxamentoBemSucedido();
+                                    fronteira.Add(iw);   // primeira aresta do corte que chega em w
                                 }
-
-                                if (estimativa < melhorEstimativa)
-                                {
-                                    melhorEstimativa = estimativa;
-                                    melhorV = v;
-                                    melhorW = w;
-                                }
+                                estimativa[iw] = nova;
+                                origemCorte[iw] = u;
+                                metricasProfiler?.RegistrarRelaxamentoBemSucedido();
                             }
                         }
                     }
-                }
-
-                if (melhorW == -1)
-                {
-                    // Corte vazio: todos os vértices alcançáveis já estão em S.
-                    haFronteira = false;
-                }
-                else
-                {
-                    // O vértice da ponta de fora entra em S: como os pesos são não
-                    // negativos, nenhum outro caminho até ele pode ser mais curto,
-                    // então sua distância já é definitiva.
-                    dist[melhorW] = melhorEstimativa;
-                    pred[melhorW] = melhorV;
-                    explorado[indice[melhorW]] = true;
-                    metricasProfiler?.RegistrarVerticeVisitado();
-                    ultimo = melhorW;
                 }
             }
 

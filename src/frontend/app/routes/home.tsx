@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Route } from "./+types/home";
+import { BenchmarkModal } from "~/components/BenchmarkModal";
 import { Map, type MapBounds, type MapFitBoundsOptions } from "~/components/Map";
 import { MetricsPanel } from "~/components/MetricsPanel";
 import { MobileBottomSheet } from "~/components/MobileBottomSheet";
@@ -13,6 +14,7 @@ import {
 } from "~/services/mapApi";
 import type {
   AlgoritmoRota,
+  BenchmarkRun,
   Coordenadas,
   InfoMapaDTO,
   MalhaCarregadaDTO,
@@ -21,6 +23,7 @@ import type {
   TipoPeso,
   Vertice,
 } from "~/types/map";
+import { ALGORITMOS_DISPONIVEIS } from "~/utils/benchmark";
 
 const MAX_POIS = 2;
 
@@ -85,6 +88,8 @@ export default function Home() {
   const [routeResult, setRouteResult] = useState<ResultadoRota | null>(null);
   const [mapBounds, setMapBounds] = useState<MapBounds | undefined>(undefined);
   const [isCalculatingRoute, setIsCalculatingRoute] = useState(false);
+  const [benchmarkRun, setBenchmarkRun] = useState<BenchmarkRun | null>(null);
+  const [isBenchmarkModalOpen, setIsBenchmarkModalOpen] = useState(false);
   const [isMetricsExpanded, setIsMetricsExpanded] = useState(false);
   const [isMobileSheetOpen, setIsMobileSheetOpen] = useState(false);
   const [isMobileViewport, setIsMobileViewport] = useState(false);
@@ -98,6 +103,7 @@ export default function Home() {
   const nextLocalIdRef = useRef(1);
   const nextToastIdRef = useRef(1);
   const routeRequestIdRef = useRef(0);
+  const benchmarkRequestIdRef = useRef(0);
   const meshRequestIdRef = useRef(0);
   const showLoadedMeshRef = useRef(false);
   showLoadedMeshRef.current = showLoadedMesh;
@@ -169,9 +175,12 @@ export default function Home() {
 
   const resetRoute = useCallback(() => {
     routeRequestIdRef.current += 1;
+    benchmarkRequestIdRef.current += 1;
     setIsCalculatingRoute(false);
     setRoutePath([]);
     setRouteResult(null);
+    setBenchmarkRun(null);
+    setIsBenchmarkModalOpen(false);
   }, []);
 
   const executeRouteCalculation = useCallback(
@@ -360,6 +369,140 @@ export default function Home() {
     void executeRouteCalculation(pois, criterio, algoritmo, { fitBounds: true });
   }, [algoritmo, criterio, executeRouteCalculation, pois]);
 
+  const handleRunBenchmark = useCallback(async () => {
+    const vertices = getResolvedVertices(pois);
+    if (vertices.length < 2) {
+      return;
+    }
+
+    const requestId = ++benchmarkRequestIdRef.current;
+    routeRequestIdRef.current += 1;
+    setIsCalculatingRoute(false);
+    setIsMobileSheetOpen(false);
+
+    const initialRun: BenchmarkRun = {
+      criterio,
+      origem: vertices[0],
+      destino: vertices[1],
+      entries: ALGORITMOS_DISPONIVEIS.map((alg) => ({
+        algoritmo: alg,
+        status: "pending",
+      })),
+      isRunning: true,
+      startedAt: Date.now(),
+    };
+
+    setBenchmarkRun(initialRun);
+    setIsBenchmarkModalOpen(true);
+
+    let drewRouteOnMap = false;
+
+    try {
+      for (const alg of ALGORITMOS_DISPONIVEIS) {
+        if (requestId !== benchmarkRequestIdRef.current) {
+          return;
+        }
+
+        setBenchmarkRun((prev) =>
+          prev
+            ? {
+                ...prev,
+                entries: prev.entries.map((entry) =>
+                  entry.algoritmo === alg
+                    ? { ...entry, status: "running" }
+                    : entry,
+                ),
+              }
+            : prev,
+        );
+
+        const resultado = await calcularRota(vertices, {
+          criterio,
+          algoritmo: alg,
+        });
+
+        if (requestId !== benchmarkRequestIdRef.current) {
+          return;
+        }
+
+        setBenchmarkRun((prev) =>
+          prev
+            ? {
+                ...prev,
+                entries: prev.entries.map((entry) =>
+                  entry.algoritmo === alg
+                    ? { ...entry, status: "done", resultado }
+                    : entry,
+                ),
+              }
+            : prev,
+        );
+
+        if (alg === algoritmo) {
+          setRouteResult(resultado);
+          setIsMetricsExpanded(true);
+        }
+
+        if (!drewRouteOnMap && resultado.sucesso) {
+          drewRouteOnMap = true;
+          setRoutePath(resultado.caminho);
+          const boundsPoints: Coordenadas[] = [
+            ...vertices.map((vertice) => ({
+              latitude: vertice.latitude,
+              longitude: vertice.longitude,
+            })),
+            ...resultado.caminho,
+          ];
+          const nextBounds = computeBounds(boundsPoints);
+          if (nextBounds) {
+            setMapBounds(nextBounds);
+          }
+        }
+      }
+    } finally {
+      if (requestId === benchmarkRequestIdRef.current) {
+        setBenchmarkRun((prev) =>
+          prev
+            ? {
+                ...prev,
+                isRunning: false,
+                finishedAt: Date.now(),
+              }
+            : prev,
+        );
+      }
+      if (showLoadedMeshRef.current) {
+        void refreshLoadedMesh();
+      }
+    }
+  }, [algoritmo, criterio, pois, refreshLoadedMesh]);
+
+  const handleCloseBenchmarkModal = useCallback(() => {
+    setIsBenchmarkModalOpen(false);
+  }, []);
+
+  const handleBenchmarkButtonClick = useCallback(() => {
+    const vertices = getResolvedVertices(pois);
+    if (vertices.length < 2) {
+      return;
+    }
+
+    const isSameBenchmarkContext =
+      benchmarkRun !== null &&
+      !benchmarkRun.isRunning &&
+      benchmarkRun.origem.id === vertices[0].id &&
+      benchmarkRun.destino.id === vertices[1].id &&
+      benchmarkRun.criterio === criterio;
+
+    if (isSameBenchmarkContext) {
+      setIsMobileSheetOpen(false);
+      setIsBenchmarkModalOpen(true);
+      return;
+    }
+
+    void handleRunBenchmark();
+  }, [benchmarkRun, criterio, handleRunBenchmark, pois]);
+
   const panelContent = (
     <>
       <PoiPanel
@@ -368,12 +511,14 @@ export default function Home() {
         criterio={criterio}
         algoritmo={algoritmo}
         isCalculatingRoute={isCalculatingRoute}
+        isRunningBenchmark={Boolean(benchmarkRun?.isRunning)}
         hasRouteResult={routeResult !== null}
         onChangeCriterio={handleChangeCriterio}
         onChangeAlgoritmo={handleChangeAlgoritmo}
         onRemovePoi={handleRemovePoi}
         onClearAll={handleClearAll}
         onCalculateRoute={handleCalculateRoute}
+        onRunBenchmark={handleBenchmarkButtonClick}
       />
 
       <MetricsPanel
@@ -458,6 +603,16 @@ export default function Home() {
       >
         {panelContent}
       </MobileBottomSheet>
+
+      {isBenchmarkModalOpen && benchmarkRun && (
+        <BenchmarkModal
+          benchmarkRun={benchmarkRun}
+          onClose={handleCloseBenchmarkModal}
+          onRerun={() => {
+            void handleRunBenchmark();
+          }}
+        />
+      )}
     </main>
   );
 }

@@ -6,12 +6,14 @@ export interface PoiPanelProps {
   criterio: TipoPeso;
   algoritmo: AlgoritmoRota;
   isCalculatingRoute: boolean;
+  isRunningBenchmark: boolean;
   hasRouteResult: boolean;
   onChangeCriterio: (criterio: TipoPeso) => void;
   onChangeAlgoritmo: (algoritmo: AlgoritmoRota) => void;
   onRemovePoi: (localId: string) => void;
   onClearAll: () => void;
   onCalculateRoute: () => void;
+  onRunBenchmark: () => void;
 }
 
 function formatCoordinate(value: number): string {
@@ -95,17 +97,20 @@ export function PoiPanel({
   criterio,
   algoritmo,
   isCalculatingRoute,
+  isRunningBenchmark,
   hasRouteResult,
   onChangeCriterio,
   onChangeAlgoritmo,
   onRemovePoi,
   onClearAll,
   onCalculateRoute,
+  onRunBenchmark,
 }: PoiPanelProps) {
   const allPoisResolved =
     pois.length >= 2 &&
     pois.every((poi) => poi.status === "resolved" && poi.vertice);
-  const canCalculateRoute = allPoisResolved && !isCalculatingRoute;
+  const isBusy = isCalculatingRoute || isRunningBenchmark;
+  const canCalculateRoute = allPoisResolved && !isBusy;
   const hasAnySelection = pois.length > 0 || hasRouteResult;
   const isLimitReached = pois.length >= maxPois;
 
@@ -206,23 +211,36 @@ export function PoiPanel({
         />
       </div>
 
-      <div className="mt-3 flex items-center gap-2">
-        <button
-          type="button"
-          onClick={onCalculateRoute}
-          disabled={!canCalculateRoute}
-          className="flex-1 cursor-pointer rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
-        >
-          {isCalculatingRoute ? "Calculando..." : "Calcular Rota"}
-        </button>
+      <div className="mt-3 space-y-2">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onCalculateRoute}
+            disabled={!canCalculateRoute}
+            className="flex-1 cursor-pointer rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
+          >
+            {isCalculatingRoute ? "Calculando..." : "Calcular Rota"}
+          </button>
+
+          <button
+            type="button"
+            onClick={onClearAll}
+            disabled={!hasAnySelection}
+            className="cursor-pointer rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:border-slate-100 disabled:text-slate-300"
+          >
+            Limpar
+          </button>
+        </div>
 
         <button
           type="button"
-          onClick={onClearAll}
-          disabled={!hasAnySelection}
-          className="cursor-pointer rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:border-slate-100 disabled:text-slate-300"
+          onClick={onRunBenchmark}
+          disabled={!canCalculateRoute}
+          className="w-full cursor-pointer rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-400"
         >
-          Limpar
+          {isRunningBenchmark
+            ? "Executando benchmark..."
+            : "Comparar algoritmos (Benchmark)"}
         </button>
       </div>
     </section>
