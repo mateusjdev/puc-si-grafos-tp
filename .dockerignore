@@ -1,0 +1,17 @@
+.git
+.gitignore
+.gitattributes
+docs
+README.md
+LICENSE
+CITATION.cff
+
+**/node_modules
+**/bin
+**/obj
+**/TestResults
+
+src/frontend/build
+src/frontend/.react-router
+src/backend/Calculon/Calculon/wwwroot
+src/backend/Calculon/CalculonTests
