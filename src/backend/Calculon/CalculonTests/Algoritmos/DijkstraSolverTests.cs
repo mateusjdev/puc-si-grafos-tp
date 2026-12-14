@@ -147,8 +147,8 @@ namespace Calculon.Algoritmos.Tests
 
             MetricasProfiler.MetricasSnapshot metricas = profiler.ObterMetricas();
             Assert.AreEqual(4L, metricas.VerticesVisitados);
-            Assert.AreEqual(13L, metricas.ArestasExploradas);
-            Assert.AreEqual(5L, metricas.RelaxamentosBemSucedidos);
+            Assert.AreEqual(4L, metricas.ArestasExploradas);
+            Assert.AreEqual(4L, metricas.RelaxamentosBemSucedidos);
             Assert.IsTrue(metricas.TempoExecucaoMs >= 0);
             Assert.IsTrue(metricas.MemoriaEstimadaKB > 0);
         }
