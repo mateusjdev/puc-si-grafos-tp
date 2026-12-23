@@ -39,6 +39,14 @@ namespace Calculon.Geoprocessamento
 
         [JsonPropertyName("larguraCelulaLong")]
         public double LarguraCelulaLong { get; init; }
+
+        [JsonPropertyName("formato")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? Formato { get; init; }
+
+        [JsonPropertyName("versaoFormato")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int? VersaoFormato { get; init; }
     }
 
     internal sealed record VerticeJsonDto

@@ -21,6 +21,7 @@ namespace Calculon.Geoprocessamento
         private readonly Grafo _grafo;
         private readonly string _diretorioCache;
         private readonly MapaInfoJsonDto _mapaInfo;
+        private readonly bool _usarFormatoBinario;
         private readonly BoundingBox _boundingBox;
         private readonly double _alturaCelulaLat;
         private readonly double _larguraCelulaLong;
@@ -47,6 +48,19 @@ namespace Calculon.Geoprocessamento
             _blocosCarregados = new HashSet<(int Linha, int Coluna)>();
 
             _mapaInfo = LerMapaInfo(_diretorioCache);
+            _usarFormatoBinario = string.Equals(
+                _mapaInfo.Formato,
+                ChunkBinarioCodec.FormatoBinario,
+                StringComparison.OrdinalIgnoreCase);
+
+            if (_usarFormatoBinario &&
+                _mapaInfo.VersaoFormato.HasValue &&
+                _mapaInfo.VersaoFormato.Value != ChunkBinarioCodec.VersaoFormatoAtual)
+            {
+                throw new InvalidDataException(
+                    $"Versão de formato binário não suportada em mapa_info.json: {_mapaInfo.VersaoFormato.Value}.");
+            }
+
             _boundingBox = ValidarEConverterBoundingBox(_mapaInfo);
 
             _alturaCelulaLat = _mapaInfo.AlturaCelulaLat > 0.0
@@ -74,9 +88,10 @@ namespace Calculon.Geoprocessamento
                 return;
             }
 
+            string extensao = _usarFormatoBinario ? "bin" : "json";
             string caminhoChunk = Path.Combine(
                 _diretorioCache,
-                $"chunk_{bloco.Linha}_{bloco.Coluna}.json");
+                $"chunk_{bloco.Linha}_{bloco.Coluna}.{extensao}");
 
             if (!File.Exists(caminhoChunk))
             {
@@ -88,8 +103,15 @@ namespace Calculon.Geoprocessamento
                 return;
             }
 
-            ChunkJsonDto chunk = LerChunk(caminhoChunk);
-            InserirChunkNoGrafo(chunk, grafo);
+            if (_usarFormatoBinario)
+            {
+                CarregarChunkBinarioNoGrafo(caminhoChunk, grafo);
+            }
+            else
+            {
+                ChunkJsonDto chunk = LerChunk(caminhoChunk);
+                InserirChunkNoGrafo(chunk, grafo);
+            }
 
             if (usaGrafoAtivo)
             {
@@ -266,74 +288,128 @@ namespace Calculon.Geoprocessamento
                 $"Conteúdo inválido no arquivo de chunk: {caminhoChunk}");
         }
 
+        private static void CarregarChunkBinarioNoGrafo(string caminhoChunk, Grafo grafo)
+        {
+            ChunkBinarioCodec.LerArquivo(
+                caminhoChunk,
+                v => InserirVerticeSeAusente(grafo, v.Id, v.Latitude, v.Longitude),
+                a => InserirArestaSeAusente(
+                    grafo,
+                    a.OrigemId,
+                    a.DestinoId,
+                    a.Distancia,
+                    a.Tempo,
+                    a.VelocidadeMaxima,
+                    a.TipoVia,
+                    a.QuantidadeFaixas));
+        }
+
         private static void InserirChunkNoGrafo(ChunkJsonDto chunk, Grafo grafo)
         {
             foreach (VerticeJsonDto v in chunk.Vertices)
             {
-                if (grafo.ObterVertice(v.Id) is null)
-                {
-                    grafo.AdicionarVertice(new Vertice(v.Id, v.Latitude, v.Longitude));
-                }
+                InserirVerticeSeAusente(grafo, v.Id, v.Latitude, v.Longitude);
             }
 
             foreach (ArestaJsonDto arestaDto in chunk.Arestas)
             {
-                Vertice? origem = grafo.ObterVertice(arestaDto.OrigemId);
-                Vertice? destino = grafo.ObterVertice(arestaDto.DestinoId);
-
-                if (origem is null || destino is null)
-                {
-                    continue;
-                }
-
-                // Alternativa A: converte para m/s para que Aresta.Tempo = Distancia / VelocidadeMaxima
-                // preserve exatamente o tempo em segundos sem alterar o construtor de Aresta.
-                double velocidadeEfetivaMs = ObterVelocidadeEfetivaMs(arestaDto);
-
-                if (ArestaJaExiste(grafo, arestaDto, velocidadeEfetivaMs))
-                {
-                    continue;
-                }
-
-                var novaAresta = new Aresta(
-                    origem,
-                    destino,
+                InserirArestaSeAusente(
+                    grafo,
+                    arestaDto.OrigemId,
+                    arestaDto.DestinoId,
                     arestaDto.Distancia,
-                    velocidadeEfetivaMs,
+                    arestaDto.Tempo,
+                    arestaDto.VelocidadeMaxima,
                     arestaDto.TipoVia,
                     arestaDto.QuantidadeFaixas);
-
-                grafo.AdicionarAresta(novaAresta);
             }
         }
 
-        private static double ObterVelocidadeEfetivaMs(ArestaJsonDto dto)
+        private static void InserirVerticeSeAusente(Grafo grafo, long id, double latitude, double longitude)
         {
-            if (dto.Tempo > 0.0 && dto.Distancia > 0.0)
+            if (grafo.ObterVertice(id) is null)
             {
-                return dto.Distancia / dto.Tempo;
+                grafo.AdicionarVertice(new Vertice(id, latitude, longitude));
+            }
+        }
+
+        private static void InserirArestaSeAusente(
+            Grafo grafo,
+            long origemId,
+            long destinoId,
+            double distancia,
+            double tempo,
+            double velocidadeMaxima,
+            string tipoVia,
+            int quantidadeFaixas)
+        {
+            Vertice? origem = grafo.ObterVertice(origemId);
+            Vertice? destino = grafo.ObterVertice(destinoId);
+
+            if (origem is null || destino is null)
+            {
+                return;
             }
 
-            if (dto.VelocidadeMaxima > 0.0)
+            // Alternativa A: converte para m/s para que Aresta.Tempo = Distancia / VelocidadeMaxima
+            // preserve exatamente o tempo em segundos sem alterar o construtor de Aresta.
+            double velocidadeEfetivaMs = ObterVelocidadeEfetivaMs(origemId, destinoId, distancia, tempo, velocidadeMaxima);
+
+            if (ArestaJaExiste(grafo, origemId, destinoId, distancia, velocidadeEfetivaMs, tipoVia, quantidadeFaixas))
             {
-                return dto.VelocidadeMaxima / 3.6;
+                return;
+            }
+
+            var novaAresta = new Aresta(
+                origem,
+                destino,
+                distancia,
+                velocidadeEfetivaMs,
+                tipoVia,
+                quantidadeFaixas);
+
+            grafo.AdicionarAresta(novaAresta);
+        }
+
+        private static double ObterVelocidadeEfetivaMs(
+            long origemId,
+            long destinoId,
+            double distancia,
+            double tempo,
+            double velocidadeMaxima)
+        {
+            if (tempo > 0.0 && distancia > 0.0)
+            {
+                return distancia / tempo;
+            }
+
+            if (velocidadeMaxima > 0.0)
+            {
+                return velocidadeMaxima / 3.6;
             }
 
             throw new InvalidDataException(
-                $"Aresta {dto.OrigemId}->{dto.DestinoId} possui velocidade e tempo inválidos.");
+                $"Aresta {origemId}->{destinoId} possui velocidade e tempo inválidos.");
         }
 
-        private static bool ArestaJaExiste(Grafo grafo, ArestaJsonDto dto, double velocidadeEfetivaMs)
+        private static bool ArestaJaExiste(
+            Grafo grafo,
+            long origemId,
+            long destinoId,
+            double distancia,
+            double velocidadeEfetivaMs,
+            string tipoVia,
+            int quantidadeFaixas)
         {
-            List<Aresta> vizinhos = grafo.ObterVizinhos(dto.OrigemId);
+            List<Aresta> vizinhos = grafo.ObterVizinhos(origemId);
 
             foreach (Aresta existente in vizinhos)
             {
-                if (existente.Destino.Id == dto.DestinoId &&
-                    Math.Abs(existente.Distancia - dto.Distancia) < ToleranciaComparacao &&
+                if (existente.Destino.Id == destinoId &&
+                    Math.Abs(existente.Distancia - distancia) < ToleranciaComparacao &&
                     Math.Abs(existente.VelocidadeMaxima - velocidadeEfetivaMs) < ToleranciaComparacao &&
-                    string.Equals(existente.TipoVia, dto.TipoVia, StringComparison.Ordinal) &&
-                    existente.QuantidadeFaixas == dto.QuantidadeFaixas)
+                    string.Equals(existente.TipoVia, tipoVia, StringComparison.Ordinal) &&
+                    existente.QuantidadeFaixas == quantidadeFaixas)
                 {
                     return true;
                 }

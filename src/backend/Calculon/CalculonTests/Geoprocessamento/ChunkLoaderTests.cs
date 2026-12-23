@@ -202,5 +202,102 @@ namespace Calculon.Geoprocessamento.Tests
             Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
                 loader.EnsureRegionLoaded(new[] { new Coordenadas(-43.9, -21.0) }));
         }
+
+        [TestMethod]
+        public void FormatoBinario_CarregaIdempotentementePreservaAtributosFronteiraECelulaAusente()
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), $"calculon_bin_loader_{Guid.NewGuid():N}");
+            Directory.CreateDirectory(tempDir);
+
+            try
+            {
+                const string mapaInfoJson = """
+                {
+                  "totalVertices": 3,
+                  "totalArestas": 2,
+                  "boundingBox": {
+                    "minLat": -20.0,
+                    "maxLat": -19.0,
+                    "minLong": -44.0,
+                    "maxLong": -43.0
+                  },
+                  "linhas": 2,
+                  "colunas": 2,
+                  "alturaCelulaLat": 0.5,
+                  "larguraCelulaLong": 0.5,
+                  "formato": "bin",
+                  "versaoFormato": 1
+                }
+                """;
+                File.WriteAllText(Path.Combine(tempDir, "mapa_info.json"), mapaInfoJson);
+
+                // Chunk (0, 0) contém vértice 1 e vértice de fronteira 2 (que pertence ao chunk (0, 1))
+                ChunkBinarioCodec.EscreverArquivo(
+                    Path.Combine(tempDir, "chunk_0_0.bin"),
+                    linha: 0,
+                    coluna: 0,
+                    vertices: new[]
+                    {
+                        new VerticeChunkBinario(10L, -19.8, -43.8),
+                        new VerticeChunkBinario(20L, -19.8, -43.2)
+                    },
+                    arestas: new[]
+                    {
+                        new ArestaChunkBinario(10L, 20L, 500.0, 30.0, 60.0, 2, "primary")
+                    });
+
+                // Chunk (0, 1) contém vértice 2 e vértice 3
+                ChunkBinarioCodec.EscreverArquivo(
+                    Path.Combine(tempDir, "chunk_0_1.bin"),
+                    linha: 0,
+                    coluna: 1,
+                    vertices: new[]
+                    {
+                        new VerticeChunkBinario(20L, -19.8, -43.2),
+                        new VerticeChunkBinario(30L, -19.7, -43.1)
+                    },
+                    arestas: new[]
+                    {
+                        new ArestaChunkBinario(20L, 30L, 300.0, 36.0, 30.0, 1, "residential")
+                    });
+
+                var grafo = new Grafo();
+                var loader = new ChunkLoader(grafo, tempDir);
+
+                // Carrega (0, 0) e (0, 1)
+                loader.Carregar((0, 0), grafo);
+                loader.Carregar((0, 1), grafo);
+
+                Assert.AreEqual(3, grafo.ObterVertices().Count);
+                Assert.AreEqual(2, grafo.ObterArestas().Count);
+
+                Aresta aresta1 = grafo.ObterVizinhos(10L).Single();
+                Assert.AreEqual(20L, aresta1.Destino.Id);
+                Assert.AreEqual(500.0, aresta1.Distancia, 1e-6);
+                Assert.AreEqual(30.0, aresta1.Tempo, 1e-6);
+                Assert.AreEqual(500.0 / 30.0, aresta1.VelocidadeMaxima, 1e-6);
+                Assert.AreEqual("primary", aresta1.TipoVia);
+                Assert.AreEqual(2, aresta1.QuantidadeFaixas);
+
+                // Recarregamento idempotente com outro ChunkLoader no mesmo grafo não duplica vértices nem arestas
+                var segundoLoader = new ChunkLoader(grafo, tempDir);
+                segundoLoader.Carregar((0, 0), grafo);
+                segundoLoader.Carregar((0, 1), grafo);
+                Assert.AreEqual(3, grafo.ObterVertices().Count);
+                Assert.AreEqual(2, grafo.ObterArestas().Count);
+
+                // Célula ausente (1, 1) é marcada como carregada sem erro
+                loader.Carregar((1, 1), grafo);
+                Assert.IsTrue(loader.BlocosCarregados.Contains((1, 1)));
+                Assert.AreEqual(3, grafo.ObterVertices().Count);
+            }
+            finally
+            {
+                if (Directory.Exists(tempDir))
+                {
+                    Directory.Delete(tempDir, recursive: true);
+                }
+            }
+        }
     }
 }
